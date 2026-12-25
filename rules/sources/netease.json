@@ -1,0 +1,9 @@
+{
+  "source": "netease",
+  "enabled": true,
+  "displayName": "网易云新歌动态",
+  "refreshMinutes": 360,
+  "artistIds": [],
+  "keywords": [],
+  "maxItems": 10
+}

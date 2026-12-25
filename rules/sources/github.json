@@ -1,0 +1,9 @@
+{
+  "source": "github",
+  "enabled": true,
+  "displayName": "GitHub 热门项目",
+  "refreshMinutes": 360,
+  "since": "daily",
+  "languages": ["csharp", "cpp", "python", ""],
+  "maxItems": 10
+}

@@ -1,0 +1,63 @@
+<Window x:Class="WhatNow.Client.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WhatNow"
+        Width="200"
+        Height="200"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Loaded="OnWindowLoaded"
+        Closing="OnWindowClosing">
+
+    <Grid Background="Transparent"
+          Cursor="Hand"
+          MouseLeftButtonDown="OnPetMouseLeftButtonDown"
+          MouseMove="OnPetMouseMove"
+          MouseLeftButtonUp="OnPetMouseLeftButtonUp">
+
+        <Grid.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="给我一个新点子" Click="OnFetchIdeaClick" />
+                <MenuItem Header="切换状态演示">
+                    <MenuItem Header="待机 (idle)" Tag="idle" Click="OnSwitchStateClick" />
+                    <MenuItem Header="点击 (click)" Tag="click" Click="OnSwitchStateClick" />
+                    <MenuItem Header="思考 (thinking)" Tag="thinking" Click="OnSwitchStateClick" />
+                    <MenuItem Header="提示 (notify)" Tag="notify" Click="OnSwitchStateClick" />
+                    <MenuItem Header="休眠 (sleep)" Tag="sleep" Click="OnSwitchStateClick" />
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="退出" Click="OnExitClick" />
+            </ContextMenu>
+        </Grid.ContextMenu>
+
+        <!-- 美术素材渲染区域（GIF / PNG 序列帧） -->
+        <Image x:Name="PetImage"
+               Stretch="Uniform"
+               RenderOptions.BitmapScalingMode="HighQuality" />
+
+        <!-- 没有放入美术素材时的极简占位桌宠，方便直接运行联调 -->
+        <Grid x:Name="PlaceholderPet" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Ellipse Width="120" Height="120" Fill="#F03B82F6" Stroke="White" StrokeThickness="3">
+                <Ellipse.Effect>
+                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.3" Color="Black" />
+                </Ellipse.Effect>
+            </Ellipse>
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,8">
+                    <Ellipse Width="12" Height="12" Fill="White" Margin="0,0,22,0" />
+                    <Ellipse Width="12" Height="12" Fill="White" />
+                </StackPanel>
+                <TextBlock x:Name="StateBadgeText"
+                           Text="idle"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="White"
+                           HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

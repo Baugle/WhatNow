@@ -1,0 +1,43 @@
+{
+  "name": "默认桌宠",
+  "version": "1.0",
+  "canvasSize": [256, 256],
+  "defaultFps": 10,
+  "states": {
+    "idle": {
+      "mode": "png_sequence",
+      "folder": "idle",
+      "file": "idle/idle.gif",
+      "fps": 10,
+      "loop": true
+    },
+    "click": {
+      "mode": "gif",
+      "folder": "click",
+      "file": "click/click.gif",
+      "fps": 12,
+      "loop": false
+    },
+    "thinking": {
+      "mode": "png_sequence",
+      "folder": "thinking",
+      "file": "thinking/thinking.gif",
+      "fps": 10,
+      "loop": true
+    },
+    "notify": {
+      "mode": "png_sequence",
+      "folder": "notify",
+      "file": "notify/notify.gif",
+      "fps": 12,
+      "loop": true
+    },
+    "sleep": {
+      "mode": "gif",
+      "folder": "sleep",
+      "file": "sleep/sleep.gif",
+      "fps": 6,
+      "loop": true
+    }
+  }
+}

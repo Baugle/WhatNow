@@ -1,0 +1,38 @@
+{
+  "version": "1.0",
+  "triggers": {
+    "onClick": true,
+    "idleEnabled": true,
+    "idleMinutes": 5,
+    "sameWindowMinutes": 10,
+    "cooldownMinutes": 15
+  },
+  "execution": {
+    "mode": "sequential_round_robin",
+    "itemsPerTrigger": 1,
+    "requestTimeoutSeconds": 10,
+    "cacheMinutes": 60
+  },
+  "steps": [
+    {
+      "id": "github",
+      "enabled": true,
+      "config": "sources/github.json"
+    },
+    {
+      "id": "steam",
+      "enabled": true,
+      "config": "sources/steam.json"
+    },
+    {
+      "id": "netease",
+      "enabled": true,
+      "config": "sources/netease.json"
+    },
+    {
+      "id": "bilibili",
+      "enabled": true,
+      "config": "sources/bilibili.json"
+    }
+  ]
+}

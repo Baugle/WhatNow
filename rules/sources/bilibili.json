@@ -1,0 +1,9 @@
+{
+  "source": "bilibili",
+  "enabled": true,
+  "displayName": "B 站新番动态",
+  "refreshMinutes": 360,
+  "seasonIds": [],
+  "includeDailySchedule": true,
+  "maxItems": 10
+}
