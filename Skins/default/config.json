@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "default",
+  "name": "默认皮肤",
+  "author": "WhatNow Team",
+  "version": "1.0.0",
+  "canvasSize": [256, 256],
+  "defaultFps": 10,
+  "fallbackState": "idle",
+  "states": {
+    "idle":     { "mode": "png_sequence", "folder": "idle",     "fps": 10, "loop": true },
+    "hover":    { "mode": "gif",          "file": "hover.gif",  "fps": 12, "loop": true },
+    "click":    { "mode": "gif",          "file": "click.gif",  "fps": 12, "loop": false },
+    "drag":     { "mode": "png_sequence", "folder": "drag",     "fps": 8,  "loop": true },
+    "thinking": { "mode": "png_sequence", "folder": "thinking", "fps": 10, "loop": true },
+    "notify":   { "mode": "png_sequence", "folder": "notify",   "fps": 12, "loop": true },
+    "happy":    { "mode": "gif",          "file": "happy.gif",  "fps": 12, "loop": false },
+    "sleep":    { "mode": "gif",          "file": "sleep.gif",  "fps": 6,  "loop": true },
+    "error":    { "mode": "png_sequence", "folder": "error",    "fps": 8,  "loop": false }
+  },
+  "cardTheme": {
+    "backgroundColor": "#F21F242D",
+    "borderColor": "#44FFFFFF",
+    "accentColor": "#3B82F6",
+    "textColor": "#FFFFFF",
+    "secondaryTextColor": "#D1D5DB",
+    "cornerRadius": 14,
+    "opacity": 0.96
+  }
+}

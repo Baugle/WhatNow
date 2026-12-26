@@ -16,4 +16,15 @@
     </Reference>
   </ItemGroup>
 
+  <!-- 自动将仓库根目录的 Skins/ 复制到运行目录下的 Skins/ -->
+  <Target Name="CopySkinsToOutput" AfterTargets="Build">
+    <ItemGroup>
+      <SkinFiles Include="$(MSBuildProjectDirectory)\..\..\Skins\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SkinFiles)"
+          DestinationFiles="@(SkinFiles->'$(OutputPath)Skins\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(SkinFiles)' != ''" />
+  </Target>
+
 </Project>

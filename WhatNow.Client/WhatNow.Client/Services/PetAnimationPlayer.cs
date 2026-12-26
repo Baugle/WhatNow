@@ -1,22 +1,20 @@
 using System.IO;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using WhatNow.Client.Models;
 
 namespace WhatNow.Client.Services;
 
 /// <summary>
-/// 双模式桌宠动画播放器：根据 pet.json 自动支持 GIF 与 PNG 序列帧。
-/// 无外部 NuGet 依赖，编译即可运行。
+/// 双模式桌宠动画播放器：根据 SkinInfo (config.json) 支持 GIF 与 PNG 序列帧。
+/// 若某个状态未配置或素材缺失，自动回退到 fallbackState（默认为 idle）。
 /// </summary>
 public sealed class PetAnimationPlayer : IDisposable
 {
     private readonly Image _targetImage;
-    private readonly string _petDirectory;
     private readonly DispatcherTimer _timer;
-    private PetManifest? _manifest;
+    private SkinInfo? _currentSkin;
 
     private List<BitmapSource> _frames = [];
     private int _frameIndex;
@@ -24,37 +22,28 @@ public sealed class PetAnimationPlayer : IDisposable
     private Action? _onCompleted;
 
     public string CurrentState { get; private set; } = "idle";
+    public SkinInfo? CurrentSkin => _currentSkin;
     public bool HasLoadedFrames => _frames.Count > 0;
 
-    public PetAnimationPlayer(Image targetImage, string petDirectory)
+    public PetAnimationPlayer(Image targetImage)
     {
         _targetImage = targetImage;
-        _petDirectory = petDirectory;
         _timer = new DispatcherTimer();
         _timer.Tick += OnTimerTick;
-
-        LoadManifest();
     }
 
-    private void LoadManifest()
+    public void LoadSkin(SkinInfo? skin)
     {
-        var manifestPath = Path.Combine(_petDirectory, "pet.json");
-        if (!File.Exists(manifestPath))
-            return;
-
-        try
-        {
-            var json = File.ReadAllText(manifestPath);
-            _manifest = JsonSerializer.Deserialize<PetManifest>(json);
-        }
-        catch
-        {
-            _manifest = null;
-        }
+        _currentSkin = skin;
+        _timer.Stop();
+        _frames.Clear();
+        _frameIndex = 0;
+        _targetImage.Source = null;
     }
 
     /// <summary>
-    /// 切换到指定状态动画。若对应目录暂无素材，返回 false 以便界面显示占位形象。
+    /// 切换到指定状态动画。找不到该状态素材时自动回退到 fallbackState (idle)。
+    /// 若连 idle 都没有素材，返回 false，由界面显示占位桌宠。
     /// </summary>
     public bool PlayState(string stateName, Action? onCompleted = null)
     {
@@ -64,24 +53,30 @@ public sealed class PetAnimationPlayer : IDisposable
         _frames.Clear();
         _frameIndex = 0;
 
-        if (_manifest?.States is null ||
-            !_manifest.States.TryGetValue(stateName, out var state))
+        if (_currentSkin is null)
         {
             _targetImage.Source = null;
             return false;
         }
 
-        _loop = state.Loop;
-        var fps = state.Fps > 0 ? state.Fps : (_manifest.DefaultFps > 0 ? _manifest.DefaultFps : 10);
-
-        List<BitmapSource> loadedFrames = [];
-        if (string.Equals(state.Mode, "gif", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(state.File))
+        var manifest = _currentSkin.Manifest;
+        var resolvedState = ResolveStateConfig(stateName, manifest);
+        if (resolvedState is null)
         {
-            loadedFrames = LoadGifFrames(Path.Combine(_petDirectory, state.File));
+            _targetImage.Source = null;
+            return false;
         }
-        else if (string.Equals(state.Mode, "png_sequence", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(state.Folder))
+
+        var loadedFrames = LoadFrames(_currentSkin.FolderPath, resolvedState);
+        if (loadedFrames.Count == 0 && !string.Equals(stateName, manifest.FallbackState, StringComparison.OrdinalIgnoreCase))
         {
-            loadedFrames = LoadPngSequenceFrames(Path.Combine(_petDirectory, state.Folder));
+            // 尝试回退到 fallbackState (idle)
+            var fallback = ResolveStateConfig(manifest.FallbackState, manifest);
+            if (fallback is not null)
+            {
+                loadedFrames = LoadFrames(_currentSkin.FolderPath, fallback);
+                resolvedState = fallback;
+            }
         }
 
         if (loadedFrames.Count == 0)
@@ -89,6 +84,9 @@ public sealed class PetAnimationPlayer : IDisposable
             _targetImage.Source = null;
             return false;
         }
+
+        _loop = resolvedState.Loop;
+        var fps = resolvedState.Fps > 0 ? resolvedState.Fps : (manifest.DefaultFps > 0 ? manifest.DefaultFps : 10);
 
         _frames = loadedFrames;
         _targetImage.Source = _frames[0];
@@ -104,6 +102,29 @@ public sealed class PetAnimationPlayer : IDisposable
         }
 
         return true;
+    }
+
+    private static SkinStateConfig? ResolveStateConfig(string stateName, SkinManifest manifest)
+    {
+        if (manifest.States.TryGetValue(stateName, out var exact))
+            return exact;
+
+        if (!string.IsNullOrWhiteSpace(manifest.FallbackState) &&
+            manifest.States.TryGetValue(manifest.FallbackState, out var fallback))
+            return fallback;
+
+        return manifest.States.TryGetValue("idle", out var idle) ? idle : null;
+    }
+
+    private static List<BitmapSource> LoadFrames(string skinFolder, SkinStateConfig state)
+    {
+        if (string.Equals(state.Mode, "gif", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(state.File))
+            return LoadGifFrames(Path.Combine(skinFolder, state.File));
+
+        if (string.Equals(state.Mode, "png_sequence", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(state.Folder))
+            return LoadPngSequenceFrames(Path.Combine(skinFolder, state.Folder));
+
+        return [];
     }
 
     private void OnTimerTick(object? sender, EventArgs e)
@@ -196,32 +217,5 @@ public sealed class PetAnimationPlayer : IDisposable
     {
         _timer.Stop();
         _timer.Tick -= OnTimerTick;
-    }
-
-    private sealed class PetManifest
-    {
-        [JsonPropertyName("defaultFps")]
-        public int DefaultFps { get; set; } = 10;
-
-        [JsonPropertyName("states")]
-        public Dictionary<string, PetStateConfig>? States { get; set; }
-    }
-
-    private sealed class PetStateConfig
-    {
-        [JsonPropertyName("mode")]
-        public string Mode { get; set; } = "png_sequence";
-
-        [JsonPropertyName("folder")]
-        public string? Folder { get; set; }
-
-        [JsonPropertyName("file")]
-        public string? File { get; set; }
-
-        [JsonPropertyName("fps")]
-        public int Fps { get; set; }
-
-        [JsonPropertyName("loop")]
-        public bool Loop { get; set; } = true;
     }
 }

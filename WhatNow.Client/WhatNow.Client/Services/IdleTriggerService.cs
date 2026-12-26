@@ -1,29 +1,27 @@
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Windows.Threading;
 
 namespace WhatNow.Client.Services;
 
 /// <summary>
-/// 基于 Win32 API 检测键鼠空闲与同一窗口停留时长，到达阈值且不在冷却期时触发提醒。
+/// 基于 Win32 API 检测键鼠空闲、同窗口停留时长以及当前前台是否为 Windows 桌面。
 /// </summary>
 public sealed class IdleTriggerService : IDisposable
 {
     private readonly DispatcherTimer _timer;
-    private TriggerConfig _config = new();
     private DateTimeOffset _lastTriggeredAt = DateTimeOffset.MinValue;
     private IntPtr _lastWindow = IntPtr.Zero;
     private DateTimeOffset _windowEnteredAt = DateTimeOffset.Now;
 
+    private int _idleMinutes = 5;
+    private int _sameWindowMinutes = 10;
+    private int _cooldownMinutes = 15;
+
     public event Action<string>? Triggered;
 
-    public IdleTriggerService(string rulesDirectory)
+    public IdleTriggerService()
     {
-        LoadConfig(rulesDirectory);
-
         _timer = new DispatcherTimer
         {
             Interval = TimeSpan.FromSeconds(5)
@@ -31,41 +29,26 @@ public sealed class IdleTriggerService : IDisposable
         _timer.Tick += OnTick;
     }
 
+    public void UpdateThresholds(int idleMinutes, int sameWindowMinutes, int cooldownMinutes)
+    {
+        _idleMinutes = Math.Max(1, idleMinutes);
+        _sameWindowMinutes = Math.Max(1, sameWindowMinutes);
+        _cooldownMinutes = Math.Max(1, cooldownMinutes);
+    }
+
     public void Start() => _timer.Start();
 
     public void Stop() => _timer.Stop();
 
-    private void LoadConfig(string rulesDirectory)
-    {
-        var pipelinePath = Path.Combine(rulesDirectory, "pipeline.json");
-        if (!File.Exists(pipelinePath))
-            return;
-
-        try
-        {
-            var json = File.ReadAllText(pipelinePath);
-            var doc = JsonSerializer.Deserialize<PipelineDocument>(json);
-            if (doc?.Triggers is not null)
-                _config = doc.Triggers;
-        }
-        catch
-        {
-            // 配置解析失败时使用默认值
-        }
-    }
-
     private void OnTick(object? sender, EventArgs e)
     {
-        if (!_config.IdleEnabled)
-            return;
-
         var now = DateTimeOffset.Now;
-        if ((now - _lastTriggeredAt).TotalMinutes < _config.CooldownMinutes)
+        if ((now - _lastTriggeredAt).TotalMinutes < _cooldownMinutes)
             return;
 
         // 1. 检测键鼠空闲时长
         var idleTime = GetSystemIdleTime();
-        if (idleTime.TotalMinutes >= _config.IdleMinutes)
+        if (idleTime.TotalMinutes >= _idleMinutes)
         {
             _lastTriggeredAt = now;
             Triggered?.Invoke("idle");
@@ -82,7 +65,8 @@ public sealed class IdleTriggerService : IDisposable
         }
 
         if (foreground != IntPtr.Zero &&
-            (now - _windowEnteredAt).TotalMinutes >= _config.SameWindowMinutes)
+            !IsDesktopWindow(foreground) &&
+            (now - _windowEnteredAt).TotalMinutes >= _sameWindowMinutes)
         {
             _windowEnteredAt = now;
             _lastTriggeredAt = now;
@@ -104,15 +88,21 @@ public sealed class IdleTriggerService : IDisposable
         return TimeSpan.FromMilliseconds(elapsedMs);
     }
 
-    public static string GetForegroundWindowTitle()
+    /// <summary>
+    /// 判断指定窗口句柄是否为 Windows 桌面（Progman 或 WorkerW）。
+    /// </summary>
+    public static bool IsDesktopForeground()
     {
         var hwnd = GetForegroundWindow();
-        if (hwnd == IntPtr.Zero)
-            return string.Empty;
+        return hwnd == IntPtr.Zero || IsDesktopWindow(hwnd);
+    }
 
-        var sb = new StringBuilder(256);
-        _ = GetWindowTextW(hwnd, sb, sb.Capacity);
-        return sb.ToString();
+    private static bool IsDesktopWindow(IntPtr hwnd)
+    {
+        var className = new StringBuilder(64);
+        _ = GetClassNameW(hwnd, className, className.Capacity);
+        var cls = className.ToString();
+        return cls is "Progman" or "WorkerW";
     }
 
     public void Dispose()
@@ -135,26 +125,5 @@ public sealed class IdleTriggerService : IDisposable
     private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetWindowTextW(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-
-    private sealed class PipelineDocument
-    {
-        [JsonPropertyName("triggers")]
-        public TriggerConfig? Triggers { get; set; }
-    }
-
-    private sealed class TriggerConfig
-    {
-        [JsonPropertyName("idleEnabled")]
-        public bool IdleEnabled { get; set; } = true;
-
-        [JsonPropertyName("idleMinutes")]
-        public int IdleMinutes { get; set; } = 5;
-
-        [JsonPropertyName("sameWindowMinutes")]
-        public int SameWindowMinutes { get; set; } = 10;
-
-        [JsonPropertyName("cooldownMinutes")]
-        public int CooldownMinutes { get; set; } = 15;
-    }
+    private static extern int GetClassNameW(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
 }
