@@ -11,7 +11,8 @@
         ShowInTaskbar="False"
         ResizeMode="NoResize">
 
-    <Border Margin="10"
+    <Border x:Name="CardBorder"
+            Margin="10"
             CornerRadius="14"
             Background="#F21F242D"
             BorderBrush="#44FFFFFF"
@@ -25,15 +26,16 @@
             <!-- 顶部：来源标签与关闭按钮 -->
             <Grid Margin="0,0,0,8">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="#3B82F6" CornerRadius="6" Padding="7,2" Margin="0,0,6,0">
+                    <Border x:Name="SourceBadge" Background="#3B82F6" CornerRadius="6" Padding="7,2" Margin="0,0,6,0">
                         <TextBlock x:Name="SourceText" Text="GITHUB" FontSize="11" FontWeight="SemiBold" Foreground="White" />
                     </Border>
-                    <Border Background="#33FFFFFF" CornerRadius="6" Padding="7,2">
+                    <Border x:Name="TagBadge" Background="#33FFFFFF" CornerRadius="6" Padding="7,2">
                         <TextBlock x:Name="TagText" Text="热榜" FontSize="11" Foreground="#E5E7EB" />
                     </Border>
                 </StackPanel>
 
-                <Button Content="×"
+                <Button x:Name="CloseButton"
+                        Content="×"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                         Width="24" Height="24"
