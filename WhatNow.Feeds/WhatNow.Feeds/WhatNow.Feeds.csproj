@@ -5,15 +5,24 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- 类库被客户端以 DLL 方式引用，需要把 NuGet 运行时依赖一起复制到输出目录。 -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
-  <!-- 编译完成后自动把 WhatNow.Feeds.dll 复制到客户端 libs 目录 -->
+  <ItemGroup>
+    <PackageReference Include="HtmlAgilityPack" Version="1.13.2" />
+  </ItemGroup>
+
+  <!-- 编译完成后自动把 WhatNow.Feeds.dll 及其第三方依赖复制到客户端 libs 目录 -->
   <Target Name="CopyDllToClientLibs" AfterTargets="Build">
     <PropertyGroup>
       <ClientLibsDir>$(MSBuildProjectDirectory)\..\..\WhatNow.Client\libs</ClientLibsDir>
     </PropertyGroup>
     <MakeDir Directories="$(ClientLibsDir)" Condition="!Exists('$(ClientLibsDir)')" />
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ClientLibsDir)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <ClientLibFiles Include="$(TargetDir)*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ClientLibFiles)" DestinationFolder="$(ClientLibsDir)" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

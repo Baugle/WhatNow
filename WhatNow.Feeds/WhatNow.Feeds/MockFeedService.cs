@@ -46,8 +46,10 @@ public sealed class MockFeedService : IFeedService
             PublishedAt: DateTimeOffset.Now)
     ];
 
+    /// <inheritdoc />
     public IReadOnlyList<string> GetSupportedSources() => SupportedSources;
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<IdeaItem>> FetchNextAsync(
         string rulesDirectory,
         CancellationToken cancellationToken = default)
@@ -57,6 +59,7 @@ public sealed class MockFeedService : IFeedService
         return SampleItems;
     }
 
+    /// <inheritdoc />
     public async Task<IReadOnlyList<IdeaItem>> FetchBySourceAsync(
         string sourceId,
         string rulesDirectory,
