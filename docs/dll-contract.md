@@ -65,11 +65,12 @@ public interface IFeedService
 3. 如果只改了 `rules/*.json` 里的筛选条件，**不需要重新编译 DLL**。
 4. 如需变更 `IdeaItem` 字段或接口签名，请先在本文件中更新并通知客户端开发者。
 
-## 5. 当前实现（GitHub Trending 已接入）
+## 5. 当前实现（GitHub Trending 与 Steam 折扣已接入）
 
 - `FeedService` 是读取 `rules/` 的真实实现；`MockFeedService` 只保留作离线演示，客户端默认已改用 `FeedService`。
-- 当前仅实现 `github` 数据源：`GetSupportedSources()` 返回 `["github"]`。`pipeline.json` 中尚未实现的 Steam、网易云、B 站步骤会被安全跳过，对应 `FetchBySourceAsync` 返回空列表，不会影响 GitHub 的结果。
+- 当前已实现 `github` 与 `steam` 数据源：`GetSupportedSources()` 返回 `["github", "steam"]`。`pipeline.json` 中尚未实现的网易云、B 站步骤会被安全跳过，对应 `FetchBySourceAsync` 返回空列表，不会影响已实现数据源的结果。
 - GitHub 数据来自公开页面 `https://github.com/trending`（GitHub 没有 Trending 官方 API，因此用 HtmlAgilityPack 解析 HTML）。
+- Steam 数据来自商店搜索的折扣结果 `https://store.steampowered.com/search/results/`（`specials=1&infinite=1` 返回带 `results_html` 的 JSON，再用 HtmlAgilityPack 解析折扣条目）。
 
 ### GitHub 返回字段约定
 
@@ -84,11 +85,27 @@ public interface IFeedService
 | `Tag` | `"热榜"` |
 | `PublishedAt` | `null`（Trending 列表没有可靠的发布时间） |
 
+### Steam 返回字段约定
+
+| 字段 | 当前取值 |
+| --- | --- |
+| `Id` | `steam:<appid>`，用于去重 |
+| `Source` | `"steam"` |
+| `Title` | Steam 商店的折扣游戏标题（`region: CN` 时通过中文页读取） |
+| `Summary` | 折扣、现价、原价，如 `-60% · 现价 ¥99.20（原价 ¥248.00）` |
+| `Url` | `https://store.steampowered.com/app/<appid>/` |
+| `ImageUrl` | 商店搜索结果里的封面图 URL；没有时可为 `null` |
+| `Tag` | `"折扣"`（未核验史低，不标“史低”） |
+| `PublishedAt` | `null`（Steam 搜索结果没有可靠的发布时间） |
+
 ### rules 配置如何生效
 
-- `pipeline.json` 的 `steps`：按顺序处理已启用且已实现的步骤；`github.json` 的 `enabled: false` 也会让该源返回空。
+- `pipeline.json` 的 `steps`：按顺序处理已启用且已实现的步骤，`FetchNextAsync` 按该顺序返回各源结果的合集；`github.json` 或 `steam.json` 的 `enabled: false` 也会让该源返回空。
 - `github.json` 的 `since`：支持 `daily`、`weekly`、`monthly`，其他值回退到 `daily`。
 - `github.json` 的 `languages`：每个语言取一页（空字符串表示全语言总榜），并发请求后按“各页第 1 名、各页第 2 名……”轮转合并，按 `Id` 去重，最后截断到 `maxItems`（缺省或小于等于 0 时按 10 条处理）。
-- `execution.requestTimeoutSeconds`：单个页面的请求超时；某个语言失败或超时只会跳过该页，不会让整次调用抛异常。全部失败时返回空列表，客户端会显示异常状态。
-- 缓存：`FeedService` 实例内缓存成功且非空的结果，有效期取 `execution.cacheMinutes` 与 `github.json` 的 `refreshMinutes` 中较小的正数；两者都不大于 0 时不缓存。当前客户端在内存里还会轮播这一批结果，重新获取由客户端下次重建池时触发。
+- `steam.json` 的 `region`：作为 `cc` 参数（如 `CN`）传给 Steam 商店查询，同时以 `l=schinese` 获取中文标题和人民币价格。
+- `steam.json` 的 `minDiscountPercent`：只保留折扣百分比大于等于该值的条目（`30` 表示含 30%）；`maxItems` 缺省或小于等于 0 时按 10 条处理。
+- Steam 查询商店搜索折扣结果的前 100 条（`count=100&specials=1`），按 Steam 原始顺序过滤、按 `steam:<appid>` 去重，再截断到 `maxItems`。
+- `execution.requestTimeoutSeconds`：单个 HTTP 请求的超时；GitHub 某个语言页失败只跳过该页，Steam 请求失败则返回空，不会让整次调用抛异常。全部失败时返回空列表，客户端会显示异常状态。
+- 缓存：`FeedService` 实例内缓存成功且非空的结果，有效期取 `execution.cacheMinutes` 与对应源 `refreshMinutes` 中较小的正数；两者都不大于 0 时不缓存。当前客户端在内存里还会轮播这一批结果，重新获取由客户端下次重建池时触发。
 - `execution.itemsPerTrigger` 暂不用于截断 `FetchNextAsync` 的返回列表：当前客户端需要一批结果自己轮播，若只返回一条会导致“换一个”一直重复同一条。

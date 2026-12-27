@@ -8,14 +8,16 @@ namespace WhatNow.Feeds;
 
 /// <summary>
 /// 读取 rules 目录并按配置抓取真实数据的数据源服务。
-/// 目前实现 GitHub Trending；Steam、网易云、B 站在实现前会被安全跳过。
+/// 目前实现 GitHub Trending 和 Steam 折扣；网易云、B 站在实现前会被安全跳过。
 /// </summary>
 public sealed class FeedService : IFeedService
 {
     private const string GitHubSourceId = "github";
-    private static readonly string[] SupportedSourceIds = [GitHubSourceId];
+    private const string SteamSourceId = "steam";
+    private static readonly string[] SupportedSourceIds = [GitHubSourceId, SteamSourceId];
 
     private readonly GitHubTrendingProvider _gitHubProvider;
+    private readonly SteamDealsProvider _steamProvider;
     private readonly Dictionary<string, CacheEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _cacheLock = new();
 
@@ -35,6 +37,7 @@ public sealed class FeedService : IFeedService
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         _gitHubProvider = new GitHubTrendingProvider(httpClient);
+        _steamProvider = new SteamDealsProvider(httpClient);
     }
 
     /// <inheritdoc />
@@ -51,7 +54,8 @@ public sealed class FeedService : IFeedService
 
         foreach (var step in pipeline.Steps)
         {
-            if (!step.Enabled || !string.Equals(step.Id, GitHubSourceId, StringComparison.OrdinalIgnoreCase))
+            var sourceId = step.Id?.Trim().ToLowerInvariant();
+            if (!step.Enabled || string.IsNullOrEmpty(sourceId) || !IsSupportedSource(sourceId))
             {
                 continue;
             }
@@ -59,7 +63,7 @@ public sealed class FeedService : IFeedService
             IReadOnlyList<IdeaItem> items;
             try
             {
-                items = await FetchGitHubAsync(rulesDirectory, step, pipeline.Execution, cancellationToken)
+                items = await FetchSourceAsync(sourceId, rulesDirectory, step, pipeline.Execution, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -68,7 +72,7 @@ public sealed class FeedService : IFeedService
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Trace.TraceWarning($"数据源 github 抓取失败：{ex.Message}");
+                Trace.TraceWarning($"数据源 {sourceId} 抓取失败：{ex.Message}");
                 continue;
             }
 
@@ -92,14 +96,16 @@ public sealed class FeedService : IFeedService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
 
-        if (!string.Equals(sourceId.Trim(), GitHubSourceId, StringComparison.OrdinalIgnoreCase))
+        var normalizedSourceId = sourceId.Trim().ToLowerInvariant();
+        if (!IsSupportedSource(normalizedSourceId))
         {
             return [];
         }
 
         var pipeline = RuleFileLoader.LoadPipeline(rulesDirectory);
         var step = pipeline.Steps.FirstOrDefault(candidate =>
-            candidate.Enabled && string.Equals(candidate.Id, GitHubSourceId, StringComparison.OrdinalIgnoreCase));
+            candidate.Enabled &&
+            string.Equals(candidate.Id?.Trim(), normalizedSourceId, StringComparison.OrdinalIgnoreCase));
         if (step is null)
         {
             return [];
@@ -107,7 +113,7 @@ public sealed class FeedService : IFeedService
 
         try
         {
-            return await FetchGitHubAsync(rulesDirectory, step, pipeline.Execution, cancellationToken)
+            return await FetchSourceAsync(normalizedSourceId, rulesDirectory, step, pipeline.Execution, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -116,9 +122,29 @@ public sealed class FeedService : IFeedService
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Trace.TraceWarning($"数据源 github 抓取失败：{ex.Message}");
+            Trace.TraceWarning($"数据源 {normalizedSourceId} 抓取失败：{ex.Message}");
             return [];
         }
+    }
+
+    private static bool IsSupportedSource(string sourceId)
+    {
+        return SupportedSourceIds.Contains(sourceId, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private Task<IReadOnlyList<IdeaItem>> FetchSourceAsync(
+        string sourceId,
+        string rulesDirectory,
+        PipelineStepRules step,
+        ExecutionRules execution,
+        CancellationToken cancellationToken)
+    {
+        return sourceId switch
+        {
+            GitHubSourceId => FetchGitHubAsync(rulesDirectory, step, execution, cancellationToken),
+            SteamSourceId => FetchSteamAsync(rulesDirectory, step, execution, cancellationToken),
+            _ => Task.FromResult<IReadOnlyList<IdeaItem>>([]),
+        };
     }
 
     private async Task<IReadOnlyList<IdeaItem>> FetchGitHubAsync(
@@ -127,12 +153,7 @@ public sealed class FeedService : IFeedService
         ExecutionRules execution,
         CancellationToken cancellationToken)
     {
-        var relativeConfigPath = string.IsNullOrWhiteSpace(step.Config)
-            ? "sources/github.json"
-            : step.Config;
-        var configPath = Path.GetFullPath(Path.Combine(
-            rulesDirectory,
-            relativeConfigPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar)));
+        var configPath = ResolveConfigPath(rulesDirectory, step.Config, "sources/github.json");
 
         var config = RuleFileLoader.LoadGitHubSource(configPath);
         if (!config.Enabled)
@@ -147,7 +168,10 @@ public sealed class FeedService : IFeedService
         var timeout = TimeSpan.FromSeconds(timeoutSeconds);
         var cacheLifetime = GetCacheLifetime(execution.CacheMinutes, config.RefreshMinutes);
 
-        var cacheKey = BuildCacheKey(configPath, since, languages, maxItems);
+        var cacheKey = BuildCacheKey(
+            GitHubSourceId,
+            configPath,
+            string.Join('|', since, string.Join(',', languages), maxItems.ToString(CultureInfo.InvariantCulture)));
         if (cacheLifetime > TimeSpan.Zero && TryGetCached(cacheKey, out var cached))
         {
             return cached;
@@ -165,6 +189,59 @@ public sealed class FeedService : IFeedService
         return items;
     }
 
+    private async Task<IReadOnlyList<IdeaItem>> FetchSteamAsync(
+        string rulesDirectory,
+        PipelineStepRules step,
+        ExecutionRules execution,
+        CancellationToken cancellationToken)
+    {
+        var configPath = ResolveConfigPath(rulesDirectory, step.Config, "sources/steam.json");
+        var config = RuleFileLoader.LoadSteamSource(configPath);
+        if (!config.Enabled)
+        {
+            return [];
+        }
+
+        var maxItems = config.MaxItems > 0 ? config.MaxItems : 10;
+        var region = SteamDealsProvider.NormalizeRegion(config.Region);
+        var minDiscountPercent = Math.Clamp(config.MinDiscountPercent, 0, 100);
+        var timeoutSeconds = execution.RequestTimeoutSeconds > 0 ? execution.RequestTimeoutSeconds : 10;
+        var timeout = TimeSpan.FromSeconds(timeoutSeconds);
+        var cacheLifetime = GetCacheLifetime(execution.CacheMinutes, config.RefreshMinutes);
+
+        var cacheKey = BuildCacheKey(
+            SteamSourceId,
+            configPath,
+            string.Join(
+                '|',
+                region,
+                minDiscountPercent.ToString(CultureInfo.InvariantCulture),
+                maxItems.ToString(CultureInfo.InvariantCulture)));
+        if (cacheLifetime > TimeSpan.Zero && TryGetCached(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        var items = await _steamProvider
+            .FetchAsync(region, minDiscountPercent, maxItems, timeout, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (items.Count > 0 && cacheLifetime > TimeSpan.Zero)
+        {
+            SetCached(cacheKey, items, cacheLifetime);
+        }
+
+        return items;
+    }
+
+    private static string ResolveConfigPath(string rulesDirectory, string? configuredPath, string defaultRelativePath)
+    {
+        var relativeConfigPath = string.IsNullOrWhiteSpace(configuredPath) ? defaultRelativePath : configuredPath;
+        return Path.GetFullPath(Path.Combine(
+            rulesDirectory,
+            relativeConfigPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar)));
+    }
+
     private static TimeSpan GetCacheLifetime(int cacheMinutes, int refreshMinutes)
     {
         var lifetimes = new[] { cacheMinutes, refreshMinutes }
@@ -175,17 +252,15 @@ public sealed class FeedService : IFeedService
         return lifetimes.Length == 0 ? TimeSpan.Zero : lifetimes.Min();
     }
 
-    private static string BuildCacheKey(string configPath, string since, IReadOnlyList<string> languages, int maxItems)
+    private static string BuildCacheKey(string sourceId, string configPath, string fingerprint)
     {
         var configStamp = File.GetLastWriteTimeUtc(configPath).Ticks;
         return string.Join(
             '|',
-            GitHubSourceId,
+            sourceId,
             configPath.ToLowerInvariant(),
             configStamp.ToString(CultureInfo.InvariantCulture),
-            since,
-            string.Join(',', languages),
-            maxItems.ToString(CultureInfo.InvariantCulture));
+            fingerprint);
     }
 
     private bool TryGetCached(string key, out IReadOnlyList<IdeaItem> items)

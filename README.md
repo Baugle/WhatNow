@@ -58,7 +58,7 @@ WhatNow/
 
 ## 当前进度
 
-- 数据源：`github`（GitHub Trending 真实抓取）已接入；Steam、网易云、B 站规则已预留，但还没有真实实现。
+- 数据源：`github`（GitHub Trending 真实抓取）与 `steam`（Steam 商店折扣）已接入；网易云、B 站规则已预留，但还没有真实实现。
 - 真实实现入口是 `WhatNow.Feeds.FeedService`，客户端已使用它；`MockFeedService` 仅用于离线演示。
-- 构建 `WhatNow.Feeds` 时会自动把 `WhatNow.Feeds.dll` 及 NuGet 运行时依赖（当前为 `HtmlAgilityPack.dll`）复制到 `WhatNow.Client/libs/`。GitHub 返回字段、规则生效方式和缓存约定见 `docs/dll-contract.md` 第 5 节。
+- 构建 `WhatNow.Feeds` 时会自动把 `WhatNow.Feeds.dll` 及 NuGet 运行时依赖（当前为 `HtmlAgilityPack.dll`）复制到 `WhatNow.Client/libs/`。GitHub 与 Steam 的返回字段、规则生效方式和缓存约定见 `docs/dll-contract.md` 第 5 节。
 - 规则引擎测试位于 `WhatNow.Feeds/WhatNow.Feeds.Tests/`，在 `WhatNow.Feeds` 目录运行 `dotnet test WhatNow.Feeds.sln` 即可。

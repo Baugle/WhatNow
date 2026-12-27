@@ -65,3 +65,28 @@ internal sealed class GitHubSourceRules
     [JsonPropertyName("maxItems")]
     public int MaxItems { get; set; } = 10;
 }
+
+/// <summary>rules/sources/steam.json 的模型。</summary>
+internal sealed class SteamSourceRules
+{
+    [JsonPropertyName("source")]
+    public string Source { get; set; } = "steam";
+
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    [JsonPropertyName("displayName")]
+    public string? DisplayName { get; set; }
+
+    [JsonPropertyName("refreshMinutes")]
+    public int RefreshMinutes { get; set; }
+
+    [JsonPropertyName("region")]
+    public string Region { get; set; } = "CN";
+
+    [JsonPropertyName("minDiscountPercent")]
+    public int MinDiscountPercent { get; set; }
+
+    [JsonPropertyName("maxItems")]
+    public int MaxItems { get; set; } = 10;
+}

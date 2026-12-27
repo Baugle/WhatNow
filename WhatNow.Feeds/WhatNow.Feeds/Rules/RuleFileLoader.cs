@@ -37,4 +37,16 @@ internal static class RuleFileLoader
         return JsonSerializer.Deserialize<GitHubSourceRules>(json, Options)
             ?? throw new InvalidDataException($"GitHub 规则文件为空或格式不正确：{path}");
     }
+
+    public static SteamSourceRules LoadSteamSource(string path)
+    {
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException($"找不到 Steam 规则文件：{path}", path);
+        }
+
+        var json = File.ReadAllText(path);
+        return JsonSerializer.Deserialize<SteamSourceRules>(json, Options)
+            ?? throw new InvalidDataException($"Steam 规则文件为空或格式不正确：{path}");
+    }
 }

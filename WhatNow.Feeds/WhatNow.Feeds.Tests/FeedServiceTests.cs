@@ -32,12 +32,12 @@ public sealed class FeedServiceTests : IDisposable
     }
 
     [Fact]
-    public void GetSupportedSources_ReportsOnlyImplementedSources()
+    public void GetSupportedSources_ReportsImplementedSourcesInOrder()
     {
         using var handler = new StubHttpMessageHandler(_ => HtmlResponse(string.Empty));
         var service = new FeedService(new HttpClient(handler));
 
-        Assert.Equal(["github"], service.GetSupportedSources());
+        Assert.Equal(["github", "steam"], service.GetSupportedSources());
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class FeedServiceTests : IDisposable
         using var handler = new StubHttpMessageHandler(_ => HtmlResponse(string.Empty));
         var service = new FeedService(new HttpClient(handler));
 
-        Assert.Empty(await service.FetchBySourceAsync("steam", _rulesDirectory));
+        Assert.Empty(await service.FetchBySourceAsync("netease", _rulesDirectory));
         Assert.Empty(await service.FetchBySourceAsync("github", _rulesDirectory));
         Assert.Empty(handler.Requests);
     }
@@ -155,7 +155,7 @@ public sealed class FeedServiceTests : IDisposable
             languages: ["csharp"],
             steps:
             [
-                new { id = "steam", enabled = true, config = "sources/steam.json" },
+                new { id = "netease", enabled = true, config = "sources/netease.json" },
                 new { id = "github", enabled = false, config = "sources/github.json" },
                 new { id = "github", enabled = true, config = "sources/github.json" },
             ]);
