@@ -14,7 +14,7 @@ public partial class MainWindow : Window
 {
     private const double BaseSize = 200;
 
-    private readonly IFeedService _feedService = new MockFeedService();
+    private readonly IFeedService _feedService = new FeedService();
     private readonly IdeaCardWindow _cardWindow = new();
     private readonly SettingsService _settingsService;
     private readonly SkinManager _skinManager;

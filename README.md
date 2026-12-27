@@ -55,3 +55,10 @@ WhatNow/
 1. 先阅读 `docs/` 下的三份规范文档。
 2. 客户端与规则引擎各自在 `WhatNow.Client/`、`WhatNow.Feeds/` 下创建独立的 VS 2026 解决方案，目标框架保持一致。
 3. 规则引擎编译后，将 `WhatNow.Feeds.dll`（及所需依赖 DLL）放入 `WhatNow.Client/libs/`，客户端添加引用即可调用。
+
+## 当前进度
+
+- 数据源：`github`（GitHub Trending 真实抓取）已接入；Steam、网易云、B 站规则已预留，但还没有真实实现。
+- 真实实现入口是 `WhatNow.Feeds.FeedService`，客户端已使用它；`MockFeedService` 仅用于离线演示。
+- 构建 `WhatNow.Feeds` 时会自动把 `WhatNow.Feeds.dll` 及 NuGet 运行时依赖（当前为 `HtmlAgilityPack.dll`）复制到 `WhatNow.Client/libs/`。GitHub 返回字段、规则生效方式和缓存约定见 `docs/dll-contract.md` 第 5 节。
+- 规则引擎测试位于 `WhatNow.Feeds/WhatNow.Feeds.Tests/`，在 `WhatNow.Feeds` 目录运行 `dotnet test WhatNow.Feeds.sln` 即可。

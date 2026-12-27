@@ -64,3 +64,31 @@ public interface IFeedService
 2. 将输出目录中的 `WhatNow.Feeds.dll`（以及它依赖的任何**非系统自带**的第三方 NuGet DLL）复制到 `WhatNow.Client/libs/`。
 3. 如果只改了 `rules/*.json` 里的筛选条件，**不需要重新编译 DLL**。
 4. 如需变更 `IdeaItem` 字段或接口签名，请先在本文件中更新并通知客户端开发者。
+
+## 5. 当前实现（GitHub Trending 已接入）
+
+- `FeedService` 是读取 `rules/` 的真实实现；`MockFeedService` 只保留作离线演示，客户端默认已改用 `FeedService`。
+- 当前仅实现 `github` 数据源：`GetSupportedSources()` 返回 `["github"]`。`pipeline.json` 中尚未实现的 Steam、网易云、B 站步骤会被安全跳过，对应 `FetchBySourceAsync` 返回空列表，不会影响 GitHub 的结果。
+- GitHub 数据来自公开页面 `https://github.com/trending`（GitHub 没有 Trending 官方 API，因此用 HtmlAgilityPack 解析 HTML）。
+
+### GitHub 返回字段约定
+
+| 字段 | 当前取值 |
+| --- | --- |
+| `Id` | `github:owner/repo`，用于去重，大小写不敏感比较 |
+| `Source` | `"github"` |
+| `Title` | `owner/repo` |
+| `Summary` | 今日新增星数、总星数、语言和项目简介的组合，如 `今日 +1,295 星 · 总星 18,978 · Python · 项目简介` |
+| `Url` | `https://github.com/owner/repo` |
+| `ImageUrl` | `null`（Trending 列表页没有稳定的封面图字段） |
+| `Tag` | `"热榜"` |
+| `PublishedAt` | `null`（Trending 列表没有可靠的发布时间） |
+
+### rules 配置如何生效
+
+- `pipeline.json` 的 `steps`：按顺序处理已启用且已实现的步骤；`github.json` 的 `enabled: false` 也会让该源返回空。
+- `github.json` 的 `since`：支持 `daily`、`weekly`、`monthly`，其他值回退到 `daily`。
+- `github.json` 的 `languages`：每个语言取一页（空字符串表示全语言总榜），并发请求后按“各页第 1 名、各页第 2 名……”轮转合并，按 `Id` 去重，最后截断到 `maxItems`（缺省或小于等于 0 时按 10 条处理）。
+- `execution.requestTimeoutSeconds`：单个页面的请求超时；某个语言失败或超时只会跳过该页，不会让整次调用抛异常。全部失败时返回空列表，客户端会显示异常状态。
+- 缓存：`FeedService` 实例内缓存成功且非空的结果，有效期取 `execution.cacheMinutes` 与 `github.json` 的 `refreshMinutes` 中较小的正数；两者都不大于 0 时不缓存。当前客户端在内存里还会轮播这一批结果，重新获取由客户端下次重建池时触发。
+- `execution.itemsPerTrigger` 暂不用于截断 `FetchNextAsync` 的返回列表：当前客户端需要一批结果自己轮播，若只返回一条会导致“换一个”一直重复同一条。
