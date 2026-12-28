@@ -90,19 +90,19 @@ public sealed class FeedServiceTests : IDisposable
         var pages = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["/trending/csharp"] = HtmlPage(
-                Article("acme/cs-a", today: "10 stars today", total: "100", language: "C#"),
-                Article("acme/shared-x", today: "20 stars today", total: "200", language: "C#"),
-                Article("acme/cs-b", today: "30 stars today", total: "300", language: "C#")),
+                Article("acme/cs-a", today: "10 stars this week", total: "100", language: "C#"),
+                Article("acme/shared-x", today: "20 stars this week", total: "200", language: "C#"),
+                Article("acme/cs-b", today: "30 stars this week", total: "300", language: "C#")),
             ["/trending/cpp"] = HtmlPage(
-                Article("acme/cpp-a", today: "11 stars today", total: "110", language: "C++"),
-                Article("acme/shared-x", today: "20 stars today", total: "200", language: "C++"),
-                Article("acme/cpp-b", today: "31 stars today", total: "310", language: "C++")),
+                Article("acme/cpp-a", today: "11 stars this week", total: "110", language: "C++"),
+                Article("acme/shared-x", today: "20 stars this week", total: "200", language: "C++"),
+                Article("acme/cpp-b", today: "31 stars this week", total: "310", language: "C++")),
             ["/trending/python"] = HtmlPage(
-                Article("acme/py-a", today: "12 stars today", total: "120", language: "Python")),
+                Article("acme/py-a", today: "12 stars this week", total: "120", language: "Python")),
             ["/trending"] = HtmlPage(
-                Article("acme/all-a", today: "13 stars today", total: "130", language: "Go"),
-                Article("acme/shared-x", today: "20 stars today", total: "200", language: "C#"),
-                Article("acme/all-b", today: "33 stars today", total: "330", language: "Rust")),
+                Article("acme/all-a", today: "13 stars this week", total: "130", language: "Go"),
+                Article("acme/shared-x", today: "20 stars this week", total: "200", language: "C#"),
+                Article("acme/all-b", today: "33 stars this week", total: "330", language: "Rust")),
         };
 
         using var handler = new StubHttpMessageHandler(request =>
@@ -126,6 +126,8 @@ public sealed class FeedServiceTests : IDisposable
             items.Select(item => item.Id));
         Assert.Equal(6, items.Count);
         Assert.Equal(4, handler.Requests.Count);
+        Assert.Contains("本周 +10 星", Assert.Single(items, item => item.Id == "github:acme/cs-a").Summary);
+        Assert.DoesNotContain("今日", Assert.Single(items, item => item.Id == "github:acme/cs-a").Summary);
         Assert.Equal(
             [
                 "https://github.com/trending/cpp?since=weekly",
@@ -134,6 +136,29 @@ public sealed class FeedServiceTests : IDisposable
                 "https://github.com/trending?since=weekly",
             ],
             handler.Requests.Select(uri => uri.ToString()).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("daily", "7,764 stars today", "今日 +7,764 星")]
+    [InlineData("weekly", "7,764 stars this week", "本周 +7,764 星")]
+    [InlineData("monthly", "32,184 stars this month", "本月 +32,184 星")]
+    public async Task FetchBySourceAsync_FormatsStarGainForConfiguredPeriod(
+        string since,
+        string starGainText,
+        string expectedStarGain)
+    {
+        WriteRules(languages: ["csharp"], since: since);
+        using var handler = new StubHttpMessageHandler(_ => HtmlResponse(
+            Article("acme/period-star", today: starGainText, total: "100,000", language: "C#")));
+        var service = new FeedService(new HttpClient(handler));
+
+        var item = Assert.Single(await service.FetchBySourceAsync("github", _rulesDirectory));
+
+        Assert.Contains(expectedStarGain, item.Summary);
+        Assert.Contains("总星 100,000", item.Summary);
+        Assert.Contains("C#", item.Summary);
+        Assert.Contains("An example project.", item.Summary);
+        Assert.Contains($"since={since}", Assert.Single(handler.Requests).Query);
     }
 
     [Fact]

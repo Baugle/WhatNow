@@ -15,7 +15,9 @@ internal sealed class GitHubTrendingProvider
 {
     private const string GitHubOrigin = "https://github.com";
     private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled);
-    private static readonly Regex StarsTodayRegex = new(@"([\d,]+)\s+stars?\s+today", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex PeriodStarsRegex = new(
+        @"([\d,]+)\s+stars?\s+(today|this\s+week|this\s+month)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly string[] AllowedSinceValues = ["daily", "weekly", "monthly"];
 
     private readonly HttpClient _httpClient;
@@ -141,13 +143,13 @@ internal sealed class GitHubTrendingProvider
                 ?? DecodeText(article.SelectSingleNode(".//p"));
             var language = DecodeText(article.SelectSingleNode(".//*[@itemprop='programmingLanguage']"));
             var totalStars = ParseCount(DecodeText(article.SelectSingleNode(".//a[contains(@href,'/stargazers')]")));
-            var starsToday = ParseStarsToday(article);
+            var periodStars = ParsePeriodStars(article);
 
             items.Add(new IdeaItem(
                 Id: id,
                 Source: "github",
                 Title: repoPath,
-                Summary: BuildSummary(description, language, starsToday, totalStars),
+                Summary: BuildSummary(description, language, periodStars, totalStars),
                 Url: $"{GitHubOrigin}/{repoPath}",
                 ImageUrl: null,
                 Tag: "热榜",
@@ -225,7 +227,7 @@ internal sealed class GitHubTrendingProvider
         return true;
     }
 
-    private static long? ParseStarsToday(HtmlNode article)
+    private static PeriodStarGain? ParsePeriodStars(HtmlNode article)
     {
         var nodes = article.SelectNodes(".//span[contains(@class,'float-sm-right')]");
         if (nodes is null)
@@ -236,10 +238,22 @@ internal sealed class GitHubTrendingProvider
         foreach (var node in nodes)
         {
             var text = NormalizeText(node.InnerText);
-            var match = StarsTodayRegex.Match(text);
+            var match = PeriodStarsRegex.Match(text);
             if (match.Success)
             {
-                return ParseCount(match.Groups[1].Value);
+                var count = ParseCount(match.Groups[1].Value);
+                if (!count.HasValue)
+                {
+                    continue;
+                }
+
+                var label = NormalizeText(match.Groups[2].Value).ToLowerInvariant() switch
+                {
+                    "this week" => "本周",
+                    "this month" => "本月",
+                    _ => "今日",
+                };
+                return new PeriodStarGain(count.Value, label);
             }
         }
 
@@ -249,13 +263,13 @@ internal sealed class GitHubTrendingProvider
     private static string BuildSummary(
         string? description,
         string? language,
-        long? starsToday,
+        PeriodStarGain? periodStars,
         long? totalStars)
     {
         var highlights = new List<string>();
-        if (starsToday.HasValue)
+        if (periodStars is { } starGain)
         {
-            highlights.Add($"今日 +{starsToday.Value.ToString("N0", CultureInfo.InvariantCulture)} 星");
+            highlights.Add($"{starGain.Label} +{starGain.Count.ToString("N0", CultureInfo.InvariantCulture)} 星");
         }
 
         if (totalStars.HasValue)
@@ -338,4 +352,6 @@ internal sealed class GitHubTrendingProvider
 
         return languages;
     }
+
+    private readonly record struct PeriodStarGain(long Count, string Label);
 }
