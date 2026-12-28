@@ -79,7 +79,7 @@ public interface IFeedService
 | `Id` | `github:owner/repo`，用于去重，大小写不敏感比较 |
 | `Source` | `"github"` |
 | `Title` | `owner/repo` |
-| `Summary` | 今日新增星数、总星数、语言和项目简介的组合，如 `今日 +1,295 星 · 总星 18,978 · Python · 项目简介` |
+| `Summary` | 所选周期新增星数、总星数、语言和项目简介的组合；`daily` 用“今日”、`weekly` 用“本周”、`monthly` 用“本月”，如 `今日 +1,295 星 · 总星 18,978 · Python · 项目简介` |
 | `Url` | `https://github.com/owner/repo` |
 | `ImageUrl` | `null`（Trending 列表页没有稳定的封面图字段） |
 | `Tag` | `"热榜"` |
@@ -101,7 +101,7 @@ public interface IFeedService
 ### rules 配置如何生效
 
 - `pipeline.json` 的 `steps`：按顺序处理已启用且已实现的步骤，`FetchNextAsync` 按该顺序返回各源结果的合集；`github.json` 或 `steam.json` 的 `enabled: false` 也会让该源返回空。
-- `github.json` 的 `since`：支持 `daily`、`weekly`、`monthly`，其他值回退到 `daily`。
+- `github.json` 的 `since`：支持 `daily`、`weekly`、`monthly`，其他值回退到 `daily`；页面的 `stars today` / `stars this week` / `stars this month` 分别解析为 `今日` / `本周` / `本月` 新增星数。
 - `github.json` 的 `languages`：每个语言取一页（空字符串表示全语言总榜），并发请求后按“各页第 1 名、各页第 2 名……”轮转合并，按 `Id` 去重，最后截断到 `maxItems`（缺省或小于等于 0 时按 10 条处理）。
 - `steam.json` 的 `region`：作为 `cc` 参数（如 `CN`）传给 Steam 商店查询，同时以 `l=schinese` 获取中文标题和人民币价格。
 - `steam.json` 的 `minDiscountPercent`：只保留折扣百分比大于等于该值的条目（`30` 表示含 30%）；`maxItems` 缺省或小于等于 0 时按 10 条处理。
