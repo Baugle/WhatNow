@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private readonly IdeaCardWindow _cardWindow = new();
     private readonly SettingsService _settingsService;
     private readonly SkinManager _skinManager;
+    private readonly LocalizationService _localizationService;
     private readonly IdleTriggerService _idleTriggerService = new();
     private readonly DispatcherTimer _visibilityTimer;
 
@@ -46,6 +47,9 @@ public partial class MainWindow : Window
         _settings = _settingsService.Load();
 
         _skinManager = new SkinManager(Path.Combine(runtimeDir, "Skins"));
+        _localizationService = new LocalizationService(Path.Combine(runtimeDir, "Language"));
+        _localizationService.LanguageChanged += ApplyLocalization;
+        _cardWindow.SetLocalization(_localizationService);
 
         _visibilityTimer = new DispatcherTimer
         {
@@ -80,8 +84,30 @@ public partial class MainWindow : Window
         UpdateWindowVisibility();
     }
 
+    private void ApplyLocalization()
+    {
+        Title = _localizationService.Get("app.name");
+        MenuFetchIdea.Header = _localizationService.Get("menu.fetchIdea");
+        MenuSwitchState.Header = _localizationService.Get("menu.switchState");
+        MenuStateIdle.Header = _localizationService.Get("menu.state.idle");
+        MenuStateHover.Header = _localizationService.Get("menu.state.hover");
+        MenuStateClick.Header = _localizationService.Get("menu.state.click");
+        MenuStateDrag.Header = _localizationService.Get("menu.state.drag");
+        MenuStateThinking.Header = _localizationService.Get("menu.state.thinking");
+        MenuStateNotify.Header = _localizationService.Get("menu.state.notify");
+        MenuStateHappy.Header = _localizationService.Get("menu.state.happy");
+        MenuStateSleep.Header = _localizationService.Get("menu.state.sleep");
+        MenuStateError.Header = _localizationService.Get("menu.state.error");
+        MenuSettings.Header = _localizationService.Get("menu.settings");
+        MenuExit.Header = _localizationService.Get("menu.exit");
+
+        _cardWindow.ApplyLocalization();
+    }
+
     private void ApplySettings()
     {
+        _localizationService.ApplyLanguage(_settings.SelectedLanguage);
+
         var scale = Math.Clamp(_settings.PetScale, 0.5, 1.5);
         Width = BaseSize * scale;
         Height = BaseSize * scale;
@@ -267,7 +293,6 @@ public partial class MainWindow : Window
             SetPetState("drag");
             DragMove();
 
-            // DragMove 结束后保存位置
             _settings.PetLeft = Left;
             _settings.PetTop = Top;
             _settingsService.Save(_settings);
@@ -303,7 +328,7 @@ public partial class MainWindow : Window
 
     private void OnOpenSettingsClick(object sender, RoutedEventArgs e)
     {
-        var win = new SettingsWindow(_settings, _skinManager);
+        var win = new SettingsWindow(_settings, _skinManager, _localizationService);
         win.QuickDockRequested += DockTo;
         if (win.ShowDialog() == true)
         {
@@ -324,6 +349,7 @@ public partial class MainWindow : Window
     private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         _visibilityTimer.Stop();
+        _localizationService.LanguageChanged -= ApplyLocalization;
         _idleTriggerService.Dispose();
         _animationPlayer?.Dispose();
         _cardWindow.Close();

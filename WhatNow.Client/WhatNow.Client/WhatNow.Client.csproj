@@ -32,4 +32,15 @@
           Condition="'@(SkinFiles)' != ''" />
   </Target>
 
+  <!-- 自动将仓库根目录的 Language/ 复制到运行目录下的 Language/ -->
+  <Target Name="CopyLanguagesToOutput" AfterTargets="Build">
+    <ItemGroup>
+      <LanguageFiles Include="$(MSBuildProjectDirectory)\..\..\Language\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(LanguageFiles)"
+          DestinationFiles="@(LanguageFiles->'$(OutputPath)Language\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(LanguageFiles)' != ''" />
+  </Target>
+
 </Project>

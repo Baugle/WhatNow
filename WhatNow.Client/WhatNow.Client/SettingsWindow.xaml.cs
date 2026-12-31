@@ -9,18 +9,24 @@ namespace WhatNow.Client;
 public partial class SettingsWindow : Window
 {
     private readonly SkinManager _skinManager;
+    private readonly LocalizationService _localizationService;
     private readonly AppSettings _workingSettings;
 
     public AppSettings ResultSettings => _workingSettings;
     public event Action<string>? QuickDockRequested;
 
-    public SettingsWindow(AppSettings currentSettings, SkinManager skinManager)
+    public SettingsWindow(
+        AppSettings currentSettings,
+        SkinManager skinManager,
+        LocalizationService localizationService)
     {
         InitializeComponent();
 
         _skinManager = skinManager;
+        _localizationService = localizationService;
         _workingSettings = new AppSettings
         {
+            SelectedLanguage = currentSettings.SelectedLanguage,
             SelectedSkinId = currentSettings.SelectedSkinId,
             DisplayMode = currentSettings.DisplayMode,
             PetScale = currentSettings.PetScale,
@@ -48,11 +54,76 @@ public partial class SettingsWindow : Window
             }
         };
 
+        ApplyLocalization();
         LoadControls();
+    }
+
+    private void ApplyLocalization()
+    {
+        var loc = _localizationService;
+
+        Title = loc.Get("settings.windowTitle");
+        SaveButton.Content = loc.Get("settings.save");
+        CancelButton.Content = loc.Get("settings.cancel");
+
+        TabGeneral.Header = loc.Get("settings.tab.general");
+        TabSkin.Header = loc.Get("settings.tab.skin");
+        TabCard.Header = loc.Get("settings.tab.card");
+        TabDisplay.Header = loc.Get("settings.tab.display");
+
+        LanguageTitleText.Text = loc.Get("settings.general.languageTitle");
+        RefreshLanguageButton.Content = loc.Get("settings.general.refresh");
+        OpenLanguageFolderButton.Content = loc.Get("settings.general.openLanguageFolder");
+        LanguageHintText.Text = loc.Get("settings.general.languageHint");
+        TriggersTitleText.Text = loc.Get("settings.general.triggersTitle");
+        IdleMinutesLabel.Text = loc.Get("settings.general.idleMinutes");
+        IdleHintText.Text = loc.Get("settings.general.idleHint");
+        SameWindowMinutesLabel.Text = loc.Get("settings.general.sameWindowMinutes");
+        SameWindowHintText.Text = loc.Get("settings.general.sameWindowHint");
+        CooldownMinutesLabel.Text = loc.Get("settings.general.cooldownMinutes");
+        CooldownHintText.Text = loc.Get("settings.general.cooldownHint");
+        RulesHintText.Text = loc.Get("settings.general.rulesHint");
+
+        SkinTitleText.Text = loc.Get("settings.skin.title");
+        RefreshSkinButton.Content = loc.Get("settings.skin.refresh");
+        OpenSkinsFolderButton.Content = loc.Get("settings.skin.openFolder");
+        ScaleTitleText.Text = loc.Get("settings.skin.scaleTitle");
+
+        CardThemeLabel.Text = loc.Get("settings.card.themeLabel");
+        ThemeSkinItem.Content = loc.Get("settings.card.theme.skin");
+        ThemeDarkItem.Content = loc.Get("settings.card.theme.dark");
+        ThemeLightItem.Content = loc.Get("settings.card.theme.light");
+        CardWidthLabel.Text = loc.Get("settings.card.widthLabel");
+        CardRadiusLabel.Text = loc.Get("settings.card.radiusLabel");
+        CardOpacityLabel.Text = loc.Get("settings.card.opacityLabel");
+        ShowSourceCheck.Content = loc.Get("settings.card.showSource");
+        ShowTagCheck.Content = loc.Get("settings.card.showTag");
+        ShowSummaryCheck.Content = loc.Get("settings.card.showSummary");
+        CardPositionLabel.Text = loc.Get("settings.card.positionLabel");
+        PosNearPetItem.Content = loc.Get("settings.card.position.nearPet");
+        PosBottomRightItem.Content = loc.Get("settings.card.position.bottomRight");
+        PosNearCursorItem.Content = loc.Get("settings.card.position.nearCursor");
+        AutoCloseLabel.Text = loc.Get("settings.card.autoCloseLabel");
+        AutoCloseNeverItem.Content = loc.Get("settings.card.autoClose.never");
+        AutoClose8sItem.Content = loc.Get("settings.card.autoClose.8s");
+        AutoClose15sItem.Content = loc.Get("settings.card.autoClose.15s");
+        AutoClose30sItem.Content = loc.Get("settings.card.autoClose.30s");
+
+        DisplayModeTitleText.Text = loc.Get("settings.display.modeTitle");
+        ModeDesktopOnlyRadio.Content = loc.Get("settings.display.mode.desktopOnly");
+        ModeAlwaysOnTopRadio.Content = loc.Get("settings.display.mode.alwaysOnTop");
+        ModeIdleOnlyRadio.Content = loc.Get("settings.display.mode.idleOnly");
+        IdleRuleHintText.Text = loc.Get("settings.display.idleRuleHint");
+        QuickDockTitleText.Text = loc.Get("settings.display.quickDockTitle");
+        DockBottomRightButton.Content = loc.Get("settings.display.dock.bottomRight");
+        DockBottomLeftButton.Content = loc.Get("settings.display.dock.bottomLeft");
+        DockCenterButton.Content = loc.Get("settings.display.dock.center");
     }
 
     private void LoadControls()
     {
+        RefreshLanguageList(_workingSettings.SelectedLanguage);
+
         IdleMinutesBox.Text = _workingSettings.IdleMinutes.ToString();
         SameWindowMinutesBox.Text = _workingSettings.SameWindowMinutes.ToString();
         CooldownMinutesBox.Text = _workingSettings.CooldownMinutes.ToString();
@@ -79,6 +150,49 @@ public partial class SettingsWindow : Window
         ModeIdleOnlyRadio.IsChecked = _workingSettings.DisplayMode == PetDisplayMode.IdleOnly;
     }
 
+    private void RefreshLanguageList(string? selectedId)
+    {
+        var languages = _localizationService.DiscoverLanguages();
+        LanguageComboBox.ItemsSource = languages;
+
+        if (languages.Count == 0)
+        {
+            LanguageHintText.Text = _localizationService.Get("settings.general.languageEmpty");
+            return;
+        }
+
+        LanguageHintText.Text = _localizationService.Get("settings.general.languageHint");
+        LanguageComboBox.SelectedValue = languages.Any(l => string.Equals(l.Id, selectedId, StringComparison.OrdinalIgnoreCase))
+            ? selectedId
+            : languages[0].Id;
+    }
+
+    private void OnRefreshLanguagesClick(object sender, RoutedEventArgs e)
+    {
+        var current = LanguageComboBox.SelectedValue as string ?? _workingSettings.SelectedLanguage;
+        RefreshLanguageList(current);
+    }
+
+    private void OnOpenLanguageFolderClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = _localizationService.LanguagesDirectory,
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            MessageBox.Show(
+                _localizationService.Get("settings.general.openLanguageFolderError"),
+                "WhatNow",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
     private void RefreshSkinList(string? selectedId)
     {
         var skins = _skinManager.DiscoverSkins();
@@ -86,11 +200,11 @@ public partial class SettingsWindow : Window
 
         if (skins.Count == 0)
         {
-            SkinHintText.Text = "暂未在 Skins/ 目录下识别到有效皮肤（需包含 config.json 且至少具备 idle 素材），当前使用默认占位形象。";
+            SkinHintText.Text = _localizationService.Get("settings.skin.emptyHint");
             return;
         }
 
-        SkinHintText.Text = $"已识别 {skins.Count} 个皮肤。每个皮肤目录至少包含 idle 状态，缺失的其他状态会自动回退到 idle。";
+        SkinHintText.Text = _localizationService.Format("settings.skin.foundHint", skins.Count);
         SkinComboBox.SelectedValue = skins.Any(s => string.Equals(s.Id, selectedId, StringComparison.OrdinalIgnoreCase))
             ? selectedId
             : skins[0].Id;
@@ -114,7 +228,11 @@ public partial class SettingsWindow : Window
         }
         catch
         {
-            MessageBox.Show("无法打开 Skins 文件夹。", "WhatNow", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(
+                _localizationService.Get("settings.skin.openFolderError"),
+                "WhatNow",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
     }
 
@@ -150,6 +268,9 @@ public partial class SettingsWindow : Window
 
     private void OnSaveClick(object sender, RoutedEventArgs e)
     {
+        if (LanguageComboBox.SelectedValue is string languageId)
+            _workingSettings.SelectedLanguage = languageId;
+
         if (int.TryParse(IdleMinutesBox.Text, out var idleMin) && idleMin >= 1)
             _workingSettings.IdleMinutes = idleMin;
         if (int.TryParse(SameWindowMinutesBox.Text, out var sameMin) && sameMin >= 1)

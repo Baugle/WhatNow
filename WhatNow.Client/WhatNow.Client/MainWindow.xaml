@@ -23,22 +23,22 @@
 
         <Grid.ContextMenu>
             <ContextMenu>
-                <MenuItem Header="给我一个新点子" Click="OnFetchIdeaClick" />
-                <MenuItem Header="切换状态演示">
-                    <MenuItem Header="待机 (idle)" Tag="idle" Click="OnSwitchStateClick" />
-                    <MenuItem Header="悬停 (hover)" Tag="hover" Click="OnSwitchStateClick" />
-                    <MenuItem Header="点击 (click)" Tag="click" Click="OnSwitchStateClick" />
-                    <MenuItem Header="拖拽 (drag)" Tag="drag" Click="OnSwitchStateClick" />
-                    <MenuItem Header="思考 (thinking)" Tag="thinking" Click="OnSwitchStateClick" />
-                    <MenuItem Header="提示 (notify)" Tag="notify" Click="OnSwitchStateClick" />
-                    <MenuItem Header="开心 (happy)" Tag="happy" Click="OnSwitchStateClick" />
-                    <MenuItem Header="休眠 (sleep)" Tag="sleep" Click="OnSwitchStateClick" />
-                    <MenuItem Header="异常 (error)" Tag="error" Click="OnSwitchStateClick" />
+                <MenuItem x:Name="MenuFetchIdea" Header="给我一个新点子" Click="OnFetchIdeaClick" />
+                <MenuItem x:Name="MenuSwitchState" Header="切换状态演示">
+                    <MenuItem x:Name="MenuStateIdle" Header="待机 (idle)" Tag="idle" Click="OnSwitchStateClick" />
+                    <MenuItem x:Name="MenuStateHover" Header="悬停 (hover)" Tag="hover" Click="OnSwitchStateClick" />
+                    <MenuItem x:Name="MenuStateClick" Header="点击 (click)" Tag="click" Click="OnSwitchStateClick" />
+                    <MenuItem x:Name="MenuStateDrag" Header="拖拽 (drag)" Tag="drag" Click="OnSwitchStateClick" />
+                    <MenuItem x:Name="MenuStateThinking" Header="思考 (thinking)" Tag="thinking" Click="OnSwitchStateClick" />
+                    <MenuItem x:Name="MenuStateNotify" Header="提示 (notify)" Tag="notify" Click="OnSwitchStateClick" />
+                    <MenuItem x:Name="MenuStateHappy" Header="开心 (happy)" Tag="happy" Click="OnSwitchStateClick" />
+                    <MenuItem x:Name="MenuStateSleep" Header="休眠 (sleep)" Tag="sleep" Click="OnSwitchStateClick" />
+                    <MenuItem x:Name="MenuStateError" Header="异常 (error)" Tag="error" Click="OnSwitchStateClick" />
                 </MenuItem>
                 <Separator />
-                <MenuItem Header="设置..." Click="OnOpenSettingsClick" />
+                <MenuItem x:Name="MenuSettings" Header="设置..." Click="OnOpenSettingsClick" />
                 <Separator />
-                <MenuItem Header="退出" Click="OnExitClick" />
+                <MenuItem x:Name="MenuExit" Header="退出" Click="OnExitClick" />
             </ContextMenu>
         </Grid.ContextMenu>
 

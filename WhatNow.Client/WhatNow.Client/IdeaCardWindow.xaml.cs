@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using WhatNow.Client.Models;
+using WhatNow.Client.Services;
 using WhatNow.Feeds.Models;
 
 namespace WhatNow.Client;
@@ -18,11 +19,9 @@ public partial class IdeaCardWindow : Window
     private static readonly Regex StarGainRegex = new(@"^(?<period>今日|本周|本月)\s*\+(?<count>[\d,]+)\s*星$", RegexOptions.Compiled);
     private static readonly Regex TotalStarsRegex = new(@"^总星\s*(?<count>[\d,]+)$", RegexOptions.Compiled);
 
-    // 兼容新旧 DLL：通过反射读取未来 DLL 新增的 Attributes 属性，无需强耦合编译
     private static readonly PropertyInfo? AttributesProperty =
         typeof(IdeaItem).GetProperty("Attributes", BindingFlags.Public | BindingFlags.Instance);
 
-    // GitHub 常见语言官方色值（Linguist）
     private static readonly Dictionary<string, string> GitHubLanguageColors = new(StringComparer.OrdinalIgnoreCase)
     {
         ["C#"] = "#178600",
@@ -56,6 +55,7 @@ public partial class IdeaCardWindow : Window
     private readonly DispatcherTimer _autoCloseTimer;
     private IdeaItem? _currentItem;
     private CardSettings _cardSettings = new();
+    private LocalizationService? _loc;
 
     private Brush _tagBadgeBackground = TryCreateBrush("#33FFFFFF", "#33FFFFFF");
     private Brush _tagBadgeForeground = TryCreateBrush("#E5E7EB", "#E5E7EB");
@@ -74,6 +74,27 @@ public partial class IdeaCardWindow : Window
             _autoCloseTimer.Stop();
             HideCard();
         };
+    }
+
+    public void SetLocalization(LocalizationService localizationService)
+    {
+        _loc = localizationService;
+        ApplyLocalization();
+    }
+
+    public void ApplyLocalization()
+    {
+        if (_loc is null)
+            return;
+
+        Title = _loc.Get("card.windowTitle");
+        NextButton.Content = _loc.Get("card.next");
+        OpenButton.Content = _loc.Get("card.openLink");
+
+        if (_currentItem is not null && IsVisible)
+        {
+            RenderCurrentIdea(_currentItem);
+        }
     }
 
     public void ApplyAppearance(CardSettings settings, SkinCardTheme? skinTheme)
@@ -143,13 +164,29 @@ public partial class IdeaCardWindow : Window
         _currentItem = item;
         _autoCloseTimer.Stop();
 
+        RenderCurrentIdea(item);
+        PositionCard(anchorLeft, anchorTop, anchorWidth);
+
+        Topmost = true;
+        Show();
+        Activate();
+
+        if (_cardSettings.AutoCloseSeconds > 0)
+        {
+            _autoCloseTimer.Interval = TimeSpan.FromSeconds(_cardSettings.AutoCloseSeconds);
+            _autoCloseTimer.Start();
+        }
+    }
+
+    private void RenderCurrentIdea(IdeaItem item)
+    {
         SourceText.Text = item.Source.ToUpperInvariant();
-        TagText.Text = string.IsNullOrWhiteSpace(item.Tag) ? "推荐" : item.Tag;
+        var defaultTag = _loc?.Get("card.defaultTag") ?? "推荐";
+        TagText.Text = string.IsNullOrWhiteSpace(item.Tag) ? defaultTag : item.Tag;
         TagBadge.Visibility = _cardSettings.ShowTag && !string.IsNullOrWhiteSpace(item.Tag)
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-        // 优先从 DLL 新增的 Attributes 字段读取结构化属性；旧版 DLL 则自动回退解析 Summary
         var attributes = ReadAttributes(item);
         List<BadgeVisual> badges;
         string cleanSummary;
@@ -178,18 +215,28 @@ public partial class IdeaCardWindow : Window
             : Visibility.Collapsed;
 
         OpenButton.IsEnabled = !string.IsNullOrWhiteSpace(item.Url);
+    }
 
-        PositionCard(anchorLeft, anchorTop, anchorWidth);
+    private string LocalizePeriodLabel(string rawPeriod) => rawPeriod switch
+    {
+        "本周" or "weekly" or "week" => _loc?.Get("card.badge.period.weekly") ?? "本周",
+        "本月" or "monthly" or "month" => _loc?.Get("card.badge.period.monthly") ?? "本月",
+        _ => _loc?.Get("card.badge.period.daily") ?? "今日"
+    };
 
-        Topmost = true;
-        Show();
-        Activate();
+    private string FormatPeriodStarsBadge(string rawPeriod, long periodStars)
+    {
+        var label = LocalizePeriodLabel(rawPeriod);
+        return _loc is not null
+            ? _loc.Format("card.badge.periodStars", label, periodStars)
+            : $"{label} +{periodStars:N0} 星";
+    }
 
-        if (_cardSettings.AutoCloseSeconds > 0)
-        {
-            _autoCloseTimer.Interval = TimeSpan.FromSeconds(_cardSettings.AutoCloseSeconds);
-            _autoCloseTimer.Start();
-        }
+    private string FormatTotalStarsBadge(long totalStars)
+    {
+        return _loc is not null
+            ? _loc.Format("card.badge.totalStars", totalStars)
+            : $"总星 {totalStars:N0}";
     }
 
     private static Dictionary<string, string> ReadAttributes(IdeaItem item)
@@ -222,17 +269,17 @@ public partial class IdeaCardWindow : Window
 
         if (string.Equals(source, "github", StringComparison.OrdinalIgnoreCase))
         {
-            var periodLabel = attrs.GetValueOrDefault("periodLabel") ?? "今日";
+            var periodRaw = attrs.GetValueOrDefault("periodLabel") ?? "今日";
             if (attrs.TryGetValue("periodStars", out var periodStarsRaw) && TryParseLong(periodStarsRaw, out var periodStars))
             {
-                var bgHex = GetPeriodStarHeatColor(periodLabel, periodStars);
-                badges.Add(CreateColoredBadge($"{periodLabel} +{periodStars:N0} 星", bgHex));
+                var bgHex = GetPeriodStarHeatColor(periodRaw, periodStars);
+                badges.Add(CreateColoredBadge(FormatPeriodStarsBadge(periodRaw, periodStars), bgHex));
             }
 
             if (attrs.TryGetValue("totalStars", out var totalStarsRaw) && TryParseLong(totalStarsRaw, out var totalStars))
             {
                 var bgHex = GetTotalStarColor(totalStars);
-                badges.Add(CreateColoredBadge($"总星 {totalStars:N0}", bgHex));
+                badges.Add(CreateColoredBadge(FormatTotalStarsBadge(totalStars), bgHex));
             }
 
             if (attrs.TryGetValue("language", out var language) && !string.IsNullOrWhiteSpace(language))
@@ -243,7 +290,6 @@ public partial class IdeaCardWindow : Window
             return badges;
         }
 
-        // 预留 Steam 等其他数据源的结构化属性展示
         if (string.Equals(source, "steam", StringComparison.OrdinalIgnoreCase))
         {
             if (attrs.TryGetValue("discountPercent", out var discountRaw) && TryParseLong(discountRaw, out var discount))
@@ -278,8 +324,8 @@ public partial class IdeaCardWindow : Window
             var match = StarGainRegex.Match(parts[index]);
             if (match.Success && TryParseLong(match.Groups["count"].Value, out var periodStars))
             {
-                var periodLabel = match.Groups["period"].Value;
-                badges.Add(CreateColoredBadge($"{periodLabel} +{periodStars:N0} 星", GetPeriodStarHeatColor(periodLabel, periodStars)));
+                var periodRaw = match.Groups["period"].Value;
+                badges.Add(CreateColoredBadge(FormatPeriodStarsBadge(periodRaw, periodStars), GetPeriodStarHeatColor(periodRaw, periodStars)));
                 index++;
             }
         }
@@ -289,7 +335,7 @@ public partial class IdeaCardWindow : Window
             var match = TotalStarsRegex.Match(parts[index]);
             if (match.Success && TryParseLong(match.Groups["count"].Value, out var totalStars))
             {
-                badges.Add(CreateColoredBadge($"总星 {totalStars:N0}", GetTotalStarColor(totalStars)));
+                badges.Add(CreateColoredBadge(FormatTotalStarsBadge(totalStars), GetTotalStarColor(totalStars)));
                 index++;
             }
         }
@@ -352,21 +398,17 @@ public partial class IdeaCardWindow : Window
     private static BadgeVisual CreateColoredBadge(string text, string backgroundHex)
     {
         var bgColor = (Color)ColorConverter.ConvertFromString(backgroundHex);
-        // 根据背景亮度自动选择深色或白色文字，保证可读性
         var luminance = (0.299 * bgColor.R + 0.587 * bgColor.G + 0.114 * bgColor.B) / 255.0;
         var fgBrush = luminance > 0.65 ? Brushes.Black : Brushes.White;
         return new BadgeVisual(text, new SolidColorBrush(bgColor), fgBrush);
     }
 
-    /// <summary>
-    /// 按周期与新增星数映射火爆程度颜色：蓝（平稳）→ 绿（上升）→ 橙（热门）→ 红（爆火）。
-    /// </summary>
     private static string GetPeriodStarHeatColor(string periodLabel, long stars)
     {
         var (warm, hot, fire) = periodLabel switch
         {
-            "本周" => (500L, 2000L, 5000L),
-            "本月" => (1500L, 5000L, 15000L),
+            "本周" or "weekly" or "week" => (500L, 2000L, 5000L),
+            "本月" or "monthly" or "month" => (1500L, 5000L, 15000L),
             _ => (100L, 500L, 1500L)
         };
 
@@ -376,9 +418,6 @@ public partial class IdeaCardWindow : Window
         return "#3B82F6";
     }
 
-    /// <summary>
-    /// 按总星标量级映射颜色：灰蓝（千星内）→ 靛蓝（1k+）→ 琥珀金（10k+）→ 玫红（50k+）。
-    /// </summary>
     private static string GetTotalStarColor(long totalStars)
     {
         if (totalStars >= 50_000) return "#E11D48";
@@ -455,7 +494,8 @@ public partial class IdeaCardWindow : Window
         }
         catch
         {
-            MessageBox.Show("无法打开链接，请检查链接格式。", "WhatNow", MessageBoxButton.OK, MessageBoxImage.Warning);
+            var msg = _loc?.Get("card.openLinkError") ?? "无法打开链接，请检查链接格式。";
+            MessageBox.Show(msg, "WhatNow", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
