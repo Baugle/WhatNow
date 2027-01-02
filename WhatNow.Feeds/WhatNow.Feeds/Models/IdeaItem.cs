@@ -11,5 +11,6 @@ public sealed record IdeaItem(
     string Url,
     string? ImageUrl = null,
     string? Tag = null,
-    DateTimeOffset? PublishedAt = null
+    DateTimeOffset? PublishedAt = null,
+    IReadOnlyDictionary<string, string>? Attributes = null
 );

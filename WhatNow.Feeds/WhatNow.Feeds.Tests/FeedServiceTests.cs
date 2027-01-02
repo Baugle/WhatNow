@@ -32,12 +32,12 @@ public sealed class FeedServiceTests : IDisposable
     }
 
     [Fact]
-    public void GetSupportedSources_ReportsOnlyImplementedSources()
+    public void GetSupportedSources_ReportsImplementedSourcesInOrder()
     {
         using var handler = new StubHttpMessageHandler(_ => HtmlResponse(string.Empty));
         var service = new FeedService(new HttpClient(handler));
 
-        Assert.Equal(["github"], service.GetSupportedSources());
+        Assert.Equal(["github", "steam"], service.GetSupportedSources());
     }
 
     [Fact]
@@ -66,11 +66,15 @@ public sealed class FeedServiceTests : IDisposable
         Assert.Equal("热榜", item.Tag);
         Assert.Null(item.ImageUrl);
         Assert.Null(item.PublishedAt);
-        Assert.Contains("今日 +1,295 星", item.Summary);
-        Assert.Contains("总星 18,978", item.Summary);
-        Assert.Contains("Python", item.Summary);
-        Assert.Contains("Your own AI-powered news radar", item.Summary);
-        Assert.Contains("用 AI 构建你专属的新闻雷达", item.Summary);
+        Assert.Equal(
+            "📡 Your own AI-powered news radar. Generates daily briefings in English & Chinese. | 用 AI 构建你专属的新闻雷达",
+            item.Summary);
+        Assert.NotNull(item.Attributes);
+        Assert.Equal(4, item.Attributes.Count);
+        Assert.Equal("今日", item.Attributes["periodLabel"]);
+        Assert.Equal("1295", item.Attributes["periodStars"]);
+        Assert.Equal("18978", item.Attributes["totalStars"]);
+        Assert.Equal("Python", item.Attributes["language"]);
 
         var requested = handler.Requests.Select(uri => uri.ToString()).Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(
@@ -126,8 +130,15 @@ public sealed class FeedServiceTests : IDisposable
             items.Select(item => item.Id));
         Assert.Equal(6, items.Count);
         Assert.Equal(4, handler.Requests.Count);
-        Assert.Contains("本周 +10 星", Assert.Single(items, item => item.Id == "github:acme/cs-a").Summary);
-        Assert.DoesNotContain("今日", Assert.Single(items, item => item.Id == "github:acme/cs-a").Summary);
+        var csA = Assert.Single(items, item => item.Id == "github:acme/cs-a");
+        Assert.Equal("An example project.", csA.Summary);
+        Assert.DoesNotContain("本周", csA.Summary);
+        Assert.NotNull(csA.Attributes);
+        Assert.Equal(4, csA.Attributes.Count);
+        Assert.Equal("本周", csA.Attributes["periodLabel"]);
+        Assert.Equal("10", csA.Attributes["periodStars"]);
+        Assert.Equal("100", csA.Attributes["totalStars"]);
+        Assert.Equal("C#", csA.Attributes["language"]);
         Assert.Equal(
             [
                 "https://github.com/trending/cpp?since=weekly",
@@ -139,13 +150,14 @@ public sealed class FeedServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("daily", "7,764 stars today", "今日 +7,764 星")]
-    [InlineData("weekly", "7,764 stars this week", "本周 +7,764 星")]
-    [InlineData("monthly", "32,184 stars this month", "本月 +32,184 星")]
+    [InlineData("daily", "7,764 stars today", "今日", "7764")]
+    [InlineData("weekly", "7,764 stars this week", "本周", "7764")]
+    [InlineData("monthly", "32,184 stars this month", "本月", "32184")]
     public async Task FetchBySourceAsync_FormatsStarGainForConfiguredPeriod(
         string since,
         string starGainText,
-        string expectedStarGain)
+        string expectedPeriodLabel,
+        string expectedPeriodStars)
     {
         WriteRules(languages: ["csharp"], since: since);
         using var handler = new StubHttpMessageHandler(_ => HtmlResponse(
@@ -154,11 +166,41 @@ public sealed class FeedServiceTests : IDisposable
 
         var item = Assert.Single(await service.FetchBySourceAsync("github", _rulesDirectory));
 
-        Assert.Contains(expectedStarGain, item.Summary);
-        Assert.Contains("总星 100,000", item.Summary);
-        Assert.Contains("C#", item.Summary);
-        Assert.Contains("An example project.", item.Summary);
+        Assert.Equal("An example project.", item.Summary);
+        Assert.NotNull(item.Attributes);
+        Assert.Equal(4, item.Attributes.Count);
+        Assert.Equal(expectedPeriodLabel, item.Attributes["periodLabel"]);
+        Assert.Equal(expectedPeriodStars, item.Attributes["periodStars"]);
+        Assert.Equal("100000", item.Attributes["totalStars"]);
+        Assert.Equal("C#", item.Attributes["language"]);
         Assert.Contains($"since={since}", Assert.Single(handler.Requests).Query);
+    }
+
+    [Fact]
+    public async Task FetchBySourceAsync_OmitsMissingGitHubAttributesAndKeepsSummaryEmpty()
+    {
+        WriteRules(languages: ["csharp"]);
+        const string html = """
+            <!DOCTYPE html><html><body>
+            <article class="Box-row">
+              <h2><a href="/acme/no-description">acme/no-description</a></h2>
+              <a href="/acme/no-description/stargazers">1,234</a>
+              <span class="d-inline-block float-sm-right">9 stars today</span>
+            </article>
+            </body></html>
+            """;
+        using var handler = new StubHttpMessageHandler(_ => HtmlResponse(html));
+        var service = new FeedService(new HttpClient(handler));
+
+        var item = Assert.Single(await service.FetchBySourceAsync("github", _rulesDirectory));
+
+        Assert.Equal(string.Empty, item.Summary);
+        Assert.NotNull(item.Attributes);
+        Assert.Equal(3, item.Attributes.Count);
+        Assert.Equal("今日", item.Attributes["periodLabel"]);
+        Assert.Equal("9", item.Attributes["periodStars"]);
+        Assert.Equal("1234", item.Attributes["totalStars"]);
+        Assert.False(item.Attributes.ContainsKey("language"));
     }
 
     [Fact]
@@ -168,7 +210,7 @@ public sealed class FeedServiceTests : IDisposable
         using var handler = new StubHttpMessageHandler(_ => HtmlResponse(string.Empty));
         var service = new FeedService(new HttpClient(handler));
 
-        Assert.Empty(await service.FetchBySourceAsync("steam", _rulesDirectory));
+        Assert.Empty(await service.FetchBySourceAsync("netease", _rulesDirectory));
         Assert.Empty(await service.FetchBySourceAsync("github", _rulesDirectory));
         Assert.Empty(handler.Requests);
     }
@@ -180,7 +222,7 @@ public sealed class FeedServiceTests : IDisposable
             languages: ["csharp"],
             steps:
             [
-                new { id = "steam", enabled = true, config = "sources/steam.json" },
+                new { id = "netease", enabled = true, config = "sources/netease.json" },
                 new { id = "github", enabled = false, config = "sources/github.json" },
                 new { id = "github", enabled = true, config = "sources/github.json" },
             ]);
