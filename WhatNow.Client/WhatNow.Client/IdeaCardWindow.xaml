@@ -23,21 +23,27 @@
         </Border.Effect>
 
         <StackPanel>
-            <!-- 顶部：来源标签与关闭按钮 -->
+            <!-- 顶部：来源标签、属性标签（自动换行）与关闭按钮 -->
             <Grid Margin="0,0,0,8">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border x:Name="SourceBadge" Background="#3B82F6" CornerRadius="6" Padding="7,2" Margin="0,0,6,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <WrapPanel x:Name="BadgesPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                    <Border x:Name="SourceBadge" Background="#3B82F6" CornerRadius="6" Padding="7,2" Margin="0,0,6,4">
                         <TextBlock x:Name="SourceText" Text="GITHUB" FontSize="11" FontWeight="SemiBold" Foreground="White" />
                     </Border>
-                    <Border x:Name="TagBadge" Background="#33FFFFFF" CornerRadius="6" Padding="7,2">
+                    <Border x:Name="TagBadge" Background="#33FFFFFF" CornerRadius="6" Padding="7,2" Margin="0,0,6,4">
                         <TextBlock x:Name="TagText" Text="热榜" FontSize="11" Foreground="#E5E7EB" />
                     </Border>
-                </StackPanel>
+                </WrapPanel>
 
                 <Button x:Name="CloseButton"
+                        Grid.Column="1"
                         Content="×"
                         HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
+                        VerticalAlignment="Top"
                         Width="24" Height="24"
                         Foreground="#9CA3AF"
                         Background="Transparent"
@@ -56,7 +62,7 @@
                        TextWrapping="Wrap"
                        Margin="0,0,0,6" />
 
-            <!-- 摘要 -->
+            <!-- 摘要（GitHub 卡片中仅保留项目介绍） -->
             <TextBlock x:Name="SummaryText"
                        Text="这里会展示简短的介绍内容。"
                        FontSize="13"

@@ -35,10 +35,12 @@ public enum CardPositionMode
 }
 
 /// <summary>
-/// 用户持久化设置（保存在运行目录 settings.json）。
+/// 用户持久化设置（保存在运行目录 config.json）。
 /// </summary>
 public sealed class AppSettings
 {
+    public string SelectedLanguage { get; set; } = "Chinese_Simple";
+
     public string SelectedSkinId { get; set; } = "default";
 
     public PetDisplayMode DisplayMode { get; set; } = PetDisplayMode.AlwaysOnTop;
