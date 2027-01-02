@@ -144,16 +144,18 @@ internal sealed class GitHubTrendingProvider
             var language = DecodeText(article.SelectSingleNode(".//*[@itemprop='programmingLanguage']"));
             var totalStars = ParseCount(DecodeText(article.SelectSingleNode(".//a[contains(@href,'/stargazers')]")));
             var periodStars = ParsePeriodStars(article);
+            var attributes = BuildAttributes(periodStars, totalStars, language);
 
             items.Add(new IdeaItem(
                 Id: id,
                 Source: "github",
                 Title: repoPath,
-                Summary: BuildSummary(description, language, periodStars, totalStars),
+                Summary: description ?? string.Empty,
                 Url: $"{GitHubOrigin}/{repoPath}",
                 ImageUrl: null,
                 Tag: "热榜",
-                PublishedAt: null));
+                PublishedAt: null,
+                Attributes: attributes));
         }
 
         return items;
@@ -260,35 +262,29 @@ internal sealed class GitHubTrendingProvider
         return null;
     }
 
-    private static string BuildSummary(
-        string? description,
-        string? language,
+    private static IReadOnlyDictionary<string, string>? BuildAttributes(
         PeriodStarGain? periodStars,
-        long? totalStars)
+        long? totalStars,
+        string? language)
     {
-        var highlights = new List<string>();
+        var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
         if (periodStars is { } starGain)
         {
-            highlights.Add($"{starGain.Label} +{starGain.Count.ToString("N0", CultureInfo.InvariantCulture)} 星");
+            attributes["periodLabel"] = starGain.Label;
+            attributes["periodStars"] = starGain.Count.ToString(CultureInfo.InvariantCulture);
         }
 
         if (totalStars.HasValue)
         {
-            highlights.Add($"总星 {totalStars.Value.ToString("N0", CultureInfo.InvariantCulture)}");
+            attributes["totalStars"] = totalStars.Value.ToString(CultureInfo.InvariantCulture);
         }
 
         if (!string.IsNullOrWhiteSpace(language))
         {
-            highlights.Add(language);
+            attributes["language"] = language;
         }
 
-        var summary = string.Join(" · ", highlights);
-        if (!string.IsNullOrWhiteSpace(description))
-        {
-            summary = summary.Length == 0 ? description : $"{summary} · {description}";
-        }
-
-        return summary.Length == 0 ? "GitHub Trending 热门项目" : summary;
+        return attributes.Count == 0 ? null : attributes;
     }
 
     private static long? ParseCount(string? text)

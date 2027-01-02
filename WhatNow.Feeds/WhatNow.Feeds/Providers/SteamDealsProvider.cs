@@ -173,30 +173,38 @@ internal sealed class SteamDealsProvider
                 Id: id,
                 Source: "steam",
                 Title: title,
-                Summary: BuildSummary(discountPercent, finalPrice, originalPrice),
+                Summary: string.Empty,
                 Url: $"{SteamStoreOrigin}/app/{appId}/",
                 ImageUrl: imageUrl,
                 Tag: "折扣",
-                PublishedAt: null));
+                PublishedAt: null,
+                Attributes: BuildAttributes(discountPercent, finalPrice, originalPrice)));
         }
 
         return items;
     }
 
-    private static string BuildSummary(int discountPercent, string? finalPrice, string? originalPrice)
+    private static IReadOnlyDictionary<string, string> BuildAttributes(
+        int discountPercent,
+        string? finalPrice,
+        string? originalPrice)
     {
-        var summary = $"-{discountPercent}%";
+        var attributes = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["discountPercent"] = discountPercent.ToString(CultureInfo.InvariantCulture),
+        };
+
         if (!string.IsNullOrWhiteSpace(finalPrice))
         {
-            summary += $" · 现价 {finalPrice}";
+            attributes["finalPrice"] = finalPrice;
         }
 
         if (!string.IsNullOrWhiteSpace(originalPrice))
         {
-            summary += $"（原价 {originalPrice}）";
+            attributes["originalPrice"] = originalPrice;
         }
 
-        return summary;
+        return attributes;
     }
 
     private static string? ResolveImageUrl(HtmlNode? imageNode)

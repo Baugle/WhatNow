@@ -21,13 +21,16 @@ public sealed record IdeaItem(
     string Id,                 // 唯一标识（用于客户端去重，例如 "github:owner/repo"）
     string Source,             // 来源标识："github" | "steam" | "netease" | "bilibili"
     string Title,              // 标题（项目名 / 游戏名 / 歌名 / 番剧名）
-    string Summary,            // 一句话简介或核心亮点（如折扣、星标、更新集数）
+    string Summary,            // 仅放纯介绍/描述文本；没有介绍时为空字符串
     string Url,                // 用户点击卡片后用浏览器打开的链接
     string? ImageUrl = null,   // 封面图 URL（可为 null）
     string? Tag = null,        // 标签（如 "热榜"、"史低"、"新歌"、"新番"）
-    DateTimeOffset? PublishedAt = null
+    DateTimeOffset? PublishedAt = null,
+    IReadOnlyDictionary<string, string>? Attributes = null // 可选的结构化属性
 );
 ```
+
+`Attributes` 是向后兼容的可选字段，完整规范见 [idea-attributes-spec.md](idea-attributes-spec.md)。约定：Key 使用 camelCase；数值型字段传纯数字字符串，不加千分位逗号、单位或文字；某个字段抓不到时直接省略该 Key，不传空字符串或 `"N/A"`。`Summary` 只放纯介绍文字，没有介绍时传 `""`。
 
 ## 3. 建议暴露的服务接口 `IFeedService`
 
@@ -79,11 +82,12 @@ public interface IFeedService
 | `Id` | `github:owner/repo`，用于去重，大小写不敏感比较 |
 | `Source` | `"github"` |
 | `Title` | `owner/repo` |
-| `Summary` | 所选周期新增星数、总星数、语言和项目简介的组合；`daily` 用“今日”、`weekly` 用“本周”、`monthly` 用“本月”，如 `今日 +1,295 星 · 总星 18,978 · Python · 项目简介` |
+| `Summary` | 仅项目介绍原文，例如 `Your own AI-powered news radar`；没有介绍时为空字符串 |
 | `Url` | `https://github.com/owner/repo` |
 | `ImageUrl` | `null`（Trending 列表页没有稳定的封面图字段） |
 | `Tag` | `"热榜"` |
 | `PublishedAt` | `null`（Trending 列表没有可靠的发布时间） |
+| `Attributes` | `periodLabel`（`今日` / `本周` / `本月`）、`periodStars`（纯数字，如 `"1295"`）、`totalStars`（`"18978"`）、`language`（`"Python"`）；抓不到的字段不写入 |
 
 ### Steam 返回字段约定
 
@@ -92,11 +96,12 @@ public interface IFeedService
 | `Id` | `steam:<appid>`，用于去重 |
 | `Source` | `"steam"` |
 | `Title` | Steam 商店的折扣游戏标题（`region: CN` 时通过中文页读取） |
-| `Summary` | 折扣、现价、原价，如 `-60% · 现价 ¥99.20（原价 ¥248.00）` |
+| `Summary` | 空字符串（Steam 搜索结果当前没有可直接展示的纯文字简介） |
 | `Url` | `https://store.steampowered.com/app/<appid>/` |
 | `ImageUrl` | 商店搜索结果里的封面图 URL；没有时可为 `null` |
 | `Tag` | `"折扣"`（未核验史低，不标“史低”） |
 | `PublishedAt` | `null`（Steam 搜索结果没有可靠的发布时间） |
+| `Attributes` | `discountPercent`（纯数字，如 `"60"`）、`finalPrice`（带币种，如 `"¥99.20"`）、`originalPrice`（带币种，如 `"¥248.00"`，缺失则省略）；抓不到的字段不写入 |
 
 ### rules 配置如何生效
 

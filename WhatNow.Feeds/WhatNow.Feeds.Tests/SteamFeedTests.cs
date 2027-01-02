@@ -67,12 +67,18 @@ public sealed class SteamFeedTests : IDisposable
         var first = items[0];
         Assert.Equal("steam", first.Source);
         Assert.Equal("EA SPORTS FC™ 27", first.Title);
-        Assert.Equal("-60% · 现价 ¥99.20（原价 ¥248.00）", first.Summary);
+        Assert.Equal(string.Empty, first.Summary);
         Assert.Equal("https://store.steampowered.com/app/4080220/", first.Url);
         Assert.Equal("折扣", first.Tag);
         Assert.Null(first.PublishedAt);
         Assert.NotNull(first.ImageUrl);
         Assert.Contains("/store_item_assets/steam/apps/4080220/", first.ImageUrl);
+        Assert.NotNull(first.Attributes);
+        Assert.Equal(3, first.Attributes.Count);
+        Assert.Equal("60", first.Attributes["discountPercent"]);
+        Assert.Equal("¥99.20", first.Attributes["finalPrice"]);
+        Assert.Equal("¥248.00", first.Attributes["originalPrice"]);
+        Assert.All(items, item => Assert.Equal(string.Empty, item.Summary));
 
         var requested = Assert.Single(handler.Requests);
         Assert.Equal("/search/results/", requested.AbsolutePath);
@@ -101,9 +107,45 @@ public sealed class SteamFeedTests : IDisposable
         var items = await service.FetchBySourceAsync("steam", _rulesDirectory);
 
         Assert.Equal(["steam:200", "steam:300", "steam:400"], items.Select(item => item.Id));
-        Assert.Equal("-30% · 现价 ¥70.00（原价 ¥100.00）", items[0].Summary);
-        Assert.Equal("-50% · 现价 ¥39.60（原价 ¥198.00）", items[1].Summary);
+        var exactlyThirty = items[0].Attributes!;
+        Assert.Equal("30", exactlyThirty["discountPercent"]);
+        Assert.Equal("¥70.00", exactlyThirty["finalPrice"]);
+        Assert.Equal("¥100.00", exactlyThirty["originalPrice"]);
+        Assert.Equal(string.Empty, items[0].Summary);
+        var fiftyPercent = items[1].Attributes!;
+        Assert.Equal("50", fiftyPercent["discountPercent"]);
+        Assert.Equal("¥39.60", fiftyPercent["finalPrice"]);
+        Assert.Equal("¥198.00", fiftyPercent["originalPrice"]);
+        Assert.Equal(string.Empty, items[1].Summary);
         Assert.Contains("cc=US", Assert.Single(handler.Requests).Query);
+    }
+
+    [Fact]
+    public async Task FetchBySourceAsync_OmitsMissingSteamPriceAttributes()
+    {
+        WriteSteamRules(minDiscountPercent: 0);
+        var json = SteamJson(
+            SteamRow("700", "Missing original price", 45, originalPrice: null, finalPrice: "¥54.00"),
+            SteamRow("800", "Missing final price", 50, originalPrice: "¥100.00", finalPrice: null));
+        using var handler = new StubHttpMessageHandler(_ => JsonResponse(json));
+        var service = new FeedService(new HttpClient(handler));
+
+        var items = await service.FetchBySourceAsync("steam", _rulesDirectory);
+
+        Assert.Equal(2, items.Count);
+        var missingOriginal = items[0].Attributes!;
+        Assert.Equal(2, missingOriginal.Count);
+        Assert.Equal("45", missingOriginal["discountPercent"]);
+        Assert.Equal("¥54.00", missingOriginal["finalPrice"]);
+        Assert.False(missingOriginal.ContainsKey("originalPrice"));
+        Assert.Equal(string.Empty, items[0].Summary);
+
+        var missingFinal = items[1].Attributes!;
+        Assert.Equal(2, missingFinal.Count);
+        Assert.Equal("50", missingFinal["discountPercent"]);
+        Assert.Equal("¥100.00", missingFinal["originalPrice"]);
+        Assert.False(missingFinal.ContainsKey("finalPrice"));
+        Assert.Equal(string.Empty, items[1].Summary);
     }
 
     [Theory]
@@ -273,10 +315,17 @@ public sealed class SteamFeedTests : IDisposable
         string appId,
         string title,
         int discountPercent,
-        string originalPrice = "¥198.00",
-        string finalPrice = "¥39.60",
+        string? originalPrice = "¥198.00",
+        string? finalPrice = "¥39.60",
         string imageUrl = "https://cdn.example.test/capsule.jpg")
     {
+        var originalPriceHtml = string.IsNullOrWhiteSpace(originalPrice)
+            ? string.Empty
+            : $"<div class=\"discount_original_price\">{WebUtility.HtmlEncode(originalPrice)}</div>";
+        var finalPriceHtml = string.IsNullOrWhiteSpace(finalPrice)
+            ? string.Empty
+            : $"<div class=\"discount_final_price\">{WebUtility.HtmlEncode(finalPrice)}</div>";
+
         return $"""
             <a href="https://store.steampowered.com/app/{appId}/?snr=test"
                data-ds-appid="{appId}" class="search_result_row ds_collapse_flag ">
@@ -287,8 +336,8 @@ public sealed class SteamFeedTests : IDisposable
                   <div class="discount_block search_discount_block" data-discount="{discountPercent}" data-bundlediscount="0">
                     <div class="discount_pct" aria-hidden="true">-{discountPercent}%</div>
                     <div class="discount_prices" aria-hidden="true">
-                      <div class="discount_original_price">{WebUtility.HtmlEncode(originalPrice)}</div>
-                      <div class="discount_final_price">{WebUtility.HtmlEncode(finalPrice)}</div>
+                      {originalPriceHtml}
+                      {finalPriceHtml}
                     </div>
                   </div>
                 </div>
